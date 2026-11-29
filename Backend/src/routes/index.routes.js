@@ -91,6 +91,7 @@ const {
   createSale,
   getSaleById,
   getSales,
+  getSaleSellers,
 } = require("../controllers/sales.controllers");
 const {
   createReturn,
@@ -250,6 +251,12 @@ router.patch(
 
 // Sales Routes
 router.post("/sales", middleware, authorize("cashier"), createSale);
+router.get(
+  "/sales/sellers",
+  middleware,
+  authorize("owner", "cashier"),
+  getSaleSellers,
+);
 router.get(
   "/sales/:id",
   middleware,

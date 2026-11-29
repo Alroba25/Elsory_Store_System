@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const Sale = require("../models/sales.model");
 const Product = require("../models/products.model");
 const Shift = require("../models/shift.model");
+const User = require("../models/user.model");
 const {
   createMovementGroupId,
   extractIdempotencyKey,
@@ -18,8 +19,34 @@ const createSale = async (req, res) => {
       customerPhone,
       items,
       payments = [],
+      phoneSellerId,
+      maintenanceSellerId,
     } = req.body || {};
     const idempotencyKey = extractIdempotencyKey(req);
+
+    if (
+      phoneSellerId !== undefined &&
+      phoneSellerId !== null &&
+      phoneSellerId !== "" &&
+      !mongoose.isValidObjectId(phoneSellerId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid phone seller ID",
+      });
+    }
+
+    if (
+      maintenanceSellerId !== undefined &&
+      maintenanceSellerId !== null &&
+      maintenanceSellerId !== "" &&
+      !mongoose.isValidObjectId(maintenanceSellerId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid maintenance seller ID",
+      });
+    }
 
     if (
       (customerName !== undefined &&
@@ -91,6 +118,8 @@ const createSale = async (req, res) => {
       requestPayload: {
         customerName: customerName?.trim() || "",
         customerPhone: customerPhone?.trim() || "",
+        phoneSellerId: phoneSellerId ? String(phoneSellerId) : "",
+        maintenanceSellerId: maintenanceSellerId ? String(maintenanceSellerId) : "",
         items,
         payments,
       },
@@ -186,10 +215,41 @@ const createSale = async (req, res) => {
           });
         }
 
-        // 6. Generate invoice number
+        // 6. Resolve optional phone / maintenance sellers
+        let resolvedPhoneSeller = null;
+        if (phoneSellerId) {
+          const sellerDoc = await User.findOne({
+            _id: phoneSellerId,
+            role: "phone_seller",
+            isActive: true,
+          })
+            .select("_id name role")
+            .session(session);
+          if (!sellerDoc) {
+            throw new Error("INVALID_PHONE_SELLER");
+          }
+          resolvedPhoneSeller = sellerDoc;
+        }
+
+        let resolvedMaintenanceSeller = null;
+        if (maintenanceSellerId) {
+          const sellerDoc = await User.findOne({
+            _id: maintenanceSellerId,
+            role: "maintenance_seller",
+            isActive: true,
+          })
+            .select("_id name role")
+            .session(session);
+          if (!sellerDoc) {
+            throw new Error("INVALID_MAINTENANCE_SELLER");
+          }
+          resolvedMaintenanceSeller = sellerDoc;
+        }
+
+        // 7. Generate invoice number
         const invoiceNumber = `INV-${Date.now()}-${crypto.randomInt(1000, 9999)}`;
 
-        // 7. Create sale linked to the current shift
+        // 8. Create sale linked to the current shift
         const [sale] = await Sale.create(
           [
             {
@@ -199,6 +259,18 @@ const createSale = async (req, res) => {
               customerPhone: customerPhone?.trim() || "",
               cashier: req.user._id,
               cashierName: req.user.name,
+              ...(resolvedPhoneSeller
+                ? {
+                    phoneSeller: resolvedPhoneSeller._id,
+                    phoneSellerName: resolvedPhoneSeller.name,
+                  }
+                : {}),
+              ...(resolvedMaintenanceSeller
+                ? {
+                    maintenanceSeller: resolvedMaintenanceSeller._id,
+                    maintenanceSellerName: resolvedMaintenanceSeller.name,
+                  }
+                : {}),
               shift: shift._id,
               items: saleItems,
               payments,
@@ -279,6 +351,14 @@ const createSale = async (req, res) => {
         status: 400,
         message: "Insufficient stock",
       },
+      INVALID_PHONE_SELLER: {
+        status: 400,
+        message: "Selected phone seller is invalid or inactive",
+      },
+      INVALID_MAINTENANCE_SELLER: {
+        status: 400,
+        message: "Selected maintenance seller is invalid or inactive",
+      },
     };
 
     if (errors[error.message]) {
@@ -352,6 +432,8 @@ const getSales = async (req, res) => {
     const [sales, totalSales] = await Promise.all([
       Sale.find(filter)
         .populate("cashier", "name email")
+        .populate("phoneSeller", "name role")
+        .populate("maintenanceSeller", "name role")
         .sort({ saleDate: -1 })
         .skip(skip)
         .limit(limit),
@@ -387,7 +469,10 @@ const getSaleById = async (req, res) => {
       });
     }
 
-    const sale = await Sale.findById(id).populate("cashier", "name email");
+    const sale = await Sale.findById(id)
+      .populate("cashier", "name email")
+      .populate("phoneSeller", "name role")
+      .populate("maintenanceSeller", "name role");
 
     if (!sale) {
       return res.status(404).json({
@@ -409,8 +494,39 @@ const getSaleById = async (req, res) => {
     });
   }
 };
+const getSaleSellers = async (req, res) => {
+  try {
+    const sellers = await User.find({
+      role: { $in: ["phone_seller", "maintenance_seller"] },
+      isActive: true,
+    })
+      .select("_id name role")
+      .sort({ name: 1 })
+      .lean();
+
+    const phoneSellers = sellers.filter((u) => u.role === "phone_seller");
+    const maintenanceSellers = sellers.filter(
+      (u) => u.role === "maintenance_seller",
+    );
+
+    return res.status(200).json({
+      success: true,
+      sellers,
+      phoneSellers,
+      maintenanceSellers,
+    });
+  } catch (error) {
+    console.error("Get Sale Sellers Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
 module.exports = {
   createSale,
   getSaleById,
   getSales,
+  getSaleSellers,
 };

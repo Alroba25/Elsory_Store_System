@@ -148,6 +148,28 @@ const saleSchema = new mongoose.Schema(
       trim: true,
     },
 
+    phoneSeller: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+
+    phoneSellerName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
+    maintenanceSeller: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+
+    maintenanceSellerName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
     // Link sale to the cashier's shift
     shift: {
       type: mongoose.Schema.Types.ObjectId,
