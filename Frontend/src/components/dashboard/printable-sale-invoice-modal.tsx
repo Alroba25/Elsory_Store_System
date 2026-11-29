@@ -104,9 +104,25 @@ export async function generateSaleInvoicePdfBlob(
     `${window.location.origin}/images/elsory-logo.png`,
   );
 
+  const sellerEntries: Array<{ label: string; name: string }> = [];
+  if (sale.phoneSellerName?.trim()) {
+    sellerEntries.push({
+      label: "بائع الهواتف",
+      name: sale.phoneSellerName.trim(),
+    });
+  }
+  if (sale.maintenanceSellerName?.trim()) {
+    sellerEntries.push({
+      label: "بائع الصيانة",
+      name: sale.maintenanceSellerName.trim(),
+    });
+  }
+
   const width = 1240;
   const minHeight = 1754;
-  const extraRowsHeight = Math.max(0, (sale.items.length - 5) * 85);
+  const extraSellerHeight = sellerEntries.length > 0 ? 96 : 0;
+  const extraRowsHeight =
+    Math.max(0, (sale.items.length - 5) * 85) + extraSellerHeight;
   const height = minHeight + extraRowsHeight;
 
   const canvas = document.createElement("canvas");
@@ -270,7 +286,36 @@ export async function generateSaleInvoicePdfBlob(
     ctx.fillText(info.value, textRight, cursorY + 76, infoCardW - 44);
   });
 
-  cursorY += infoCardH + 36;
+  cursorY += infoCardH + 24;
+
+  // Optional Seller Row (Phone Seller / Maintenance Seller)
+  if (sellerEntries.length > 0) {
+    const sellerBoxH = 74;
+    drawRoundedRect(ctx, margin, cursorY, cardW, sellerBoxH, 16);
+    ctx.fillStyle = "#eff6ff";
+    ctx.fill();
+    ctx.strokeStyle = "#bfdbfe";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const sellerText = sellerEntries
+      .map((entry) => `${entry.label}: ${entry.name}`)
+      .join("   •   ");
+
+    ctx.direction = "rtl";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#1d4ed8";
+    ctx.font = "700 18px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
+    ctx.fillText("البائع:", width - margin - 24, cursorY + 44);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 20px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
+    ctx.fillText(sellerText, width - margin - 96, cursorY + 44, cardW - 120);
+
+    cursorY += sellerBoxH + 28;
+  } else {
+    cursorY += 12;
+  }
 
   // Section Title: Items Table
   ctx.direction = "rtl";
@@ -782,6 +827,33 @@ export function PrintableSaleInvoiceModal({
                   </span>
                 </div>
               </div>
+
+              {/* Seller Attribution Banner (shown only when phone/maintenance seller was chosen) */}
+              {sale.phoneSellerName?.trim() ||
+              sale.maintenanceSellerName?.trim() ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#2563EB]/25 bg-[#2563EB]/5 px-4 py-3 text-xs">
+                  <span className="flex items-center gap-1.5 font-bold text-[#2563EB]">
+                    <User className="h-3.5 w-3.5" />
+                    <span>البائع:</span>
+                  </span>
+                  {sale.phoneSellerName?.trim() ? (
+                    <span className="rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-foreground">
+                      بائع الهواتف:{" "}
+                      <strong className="text-[#2563EB]">
+                        {sale.phoneSellerName}
+                      </strong>
+                    </span>
+                  ) : null}
+                  {sale.maintenanceSellerName?.trim() ? (
+                    <span className="rounded-lg border border-border bg-surface px-2.5 py-1 font-semibold text-foreground">
+                      بائع الصيانة:{" "}
+                      <strong className="text-[#2563EB]">
+                        {sale.maintenanceSellerName}
+                      </strong>
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
 
               {/* Items Table */}
               <div className="space-y-2.5">

@@ -204,12 +204,28 @@ export interface SalePaymentEntry {
   amount: number;
 }
 
+export interface SaleSellerOption {
+  id: string;
+  name: string;
+  role: "phone_seller" | "maintenance_seller";
+}
+
+export interface SaleSellersResponse {
+  sellers: SaleSellerOption[];
+  phoneSellers: SaleSellerOption[];
+  maintenanceSellers: SaleSellerOption[];
+}
+
 export interface StoreSaleRecord {
   id: string;
   invoiceNumber: string;
   customerName: string;
   customerPhone: string;
   cashierName: string;
+  phoneSellerId?: string;
+  phoneSellerName?: string;
+  maintenanceSellerId?: string;
+  maintenanceSellerName?: string;
   items: SaleInvoiceItem[];
   payments: SalePaymentEntry[];
   totalAmount: number;
@@ -237,6 +253,8 @@ export interface PaginatedSalesResponse {
 export interface CreateSalePayload {
   customerName?: string;
   customerPhone?: string;
+  phoneSellerId?: string;
+  maintenanceSellerId?: string;
   items: Array<{
     product: string;
     quantity: number;

@@ -21,6 +21,8 @@ import type {
   ProductType,
   PurchasesReportData,
   ReturnsReportData,
+  SaleSellerOption,
+  SaleSellersResponse,
   SalesReportData,
   ShiftReconciliation,
   ShiftReportGroup,
@@ -276,6 +278,10 @@ function normalizeSale(raw: JsonRecord): StoreSaleRecord {
   const rawPayments = Array.isArray(raw.payments)
     ? raw.payments.filter(isRecord)
     : [];
+  const phoneSellerObj = isRecord(raw.phoneSeller) ? raw.phoneSeller : null;
+  const maintenanceSellerObj = isRecord(raw.maintenanceSeller)
+    ? raw.maintenanceSeller
+    : null;
 
   return {
     id: asString(raw._id ?? raw.id),
@@ -285,6 +291,20 @@ function normalizeSale(raw: JsonRecord): StoreSaleRecord {
     cashierName:
       asString(raw.cashierName) ||
       (cashierObj ? asString(cashierObj.name) : ""),
+    phoneSellerId: phoneSellerObj
+      ? asString(phoneSellerObj._id ?? phoneSellerObj.id)
+      : asString(raw.phoneSeller) || undefined,
+    phoneSellerName:
+      asString(raw.phoneSellerName) ||
+      (phoneSellerObj ? asString(phoneSellerObj.name) : "") ||
+      undefined,
+    maintenanceSellerId: maintenanceSellerObj
+      ? asString(maintenanceSellerObj._id ?? maintenanceSellerObj.id)
+      : asString(raw.maintenanceSeller) || undefined,
+    maintenanceSellerName:
+      asString(raw.maintenanceSellerName) ||
+      (maintenanceSellerObj ? asString(maintenanceSellerObj.name) : "") ||
+      undefined,
     items: rawItems.map((item) => ({
       id: asString(item._id ?? item.id),
       product: asString(item.product),
@@ -969,11 +989,44 @@ export async function fetchSaleById(saleId: string): Promise<StoreSaleRecord> {
   return normalizeSale(data.sale);
 }
 
+export async function fetchSaleSellers(): Promise<SaleSellersResponse> {
+  const data = await apiRequest<JsonRecord>("/sales/sellers", {
+    method: "GET",
+  });
+  const normalizeList = (rawList: unknown): SaleSellerOption[] =>
+    Array.isArray(rawList)
+      ? rawList
+          .filter(isRecord)
+          .map((item): SaleSellerOption => ({
+            id: asString(item._id ?? item.id),
+            name: asString(item.name),
+            role:
+              item.role === "maintenance_seller"
+                ? "maintenance_seller"
+                : "phone_seller",
+          }))
+          .filter((s) => Boolean(s.id && s.name))
+      : [];
+
+  const sellers = normalizeList(data.sellers);
+  const phoneSellers = Array.isArray(data.phoneSellers)
+    ? normalizeList(data.phoneSellers)
+    : sellers.filter((s) => s.role === "phone_seller");
+  const maintenanceSellers = Array.isArray(data.maintenanceSellers)
+    ? normalizeList(data.maintenanceSellers)
+    : sellers.filter((s) => s.role === "maintenance_seller");
+
+  return { sellers, phoneSellers, maintenanceSellers };
+}
+
 export async function createSaleInvoice(
   payload: CreateSalePayload,
 ): Promise<{ message: string; sale: StoreSaleRecord }> {
   const data = await apiRequest<JsonRecord>("/sales", {
     method: "POST",
+    headers: {
+      "Idempotency-Key": generateIdempotencyKey("sale"),
+    },
     body: JSON.stringify(payload),
   });
   if (!isRecord(data.sale)) {

@@ -50,6 +50,7 @@ import {
   fetchProductByBarcode,
   fetchReturnsList,
   fetchSaleById,
+  fetchSaleSellers,
   fetchSalesList,
   fetchShiftHistory,
   fetchShiftSummary,
@@ -58,6 +59,7 @@ import {
   recordShiftMovement,
   type CashMovementType,
   type PaymentMethod,
+  type SaleSellerOption,
   type ShiftReconciliation,
   type ShiftSummaryData,
   type StoreProductItem,
@@ -106,6 +108,14 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [customerName, setCustomerName] = useState<string>("");
   const [customerPhone, setCustomerPhone] = useState<string>("");
+  const [phoneSellers, setPhoneSellers] = useState<SaleSellerOption[]>([]);
+  const [maintenanceSellers, setMaintenanceSellers] = useState<
+    SaleSellerOption[]
+  >([]);
+  const [selectedPhoneSellerId, setSelectedPhoneSellerId] =
+    useState<string>("");
+  const [selectedMaintenanceSellerId, setSelectedMaintenanceSellerId] =
+    useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [paidAmountInput, setPaidAmountInput] = useState<string>("");
   const [hasMultiplePayments, setHasMultiplePayments] =
@@ -260,6 +270,28 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
     } finally {
       setIsLoadingShift(false);
     }
+  }, []);
+
+  const hasPhoneInCart = useMemo(
+    () => cart.some((item) => item.product.type === "phone"),
+    [cart],
+  );
+  const hasMaintenanceInCart = useMemo(
+    () => cart.some((item) => item.product.type === "maintenance"),
+    [cart],
+  );
+
+  useEffect(() => {
+    const initSellers = async () => {
+      try {
+        const res = await fetchSaleSellers();
+        setPhoneSellers(res.phoneSellers);
+        setMaintenanceSellers(res.maintenanceSellers);
+      } catch {
+        // Non-blocking: sellers list stays empty if unavailable
+      }
+    };
+    void initSellers();
   }, []);
 
   const loadShiftHistoryAndSummary = useCallback(async () => {
@@ -526,6 +558,14 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
       const { message, sale } = await createSaleInvoice({
         customerName: customerName.trim() || undefined,
         customerPhone: customerPhone.trim() || undefined,
+        phoneSellerId:
+          hasPhoneInCart && selectedPhoneSellerId
+            ? selectedPhoneSellerId
+            : undefined,
+        maintenanceSellerId:
+          hasMaintenanceInCart && selectedMaintenanceSellerId
+            ? selectedMaintenanceSellerId
+            : undefined,
         items: cart.map((entry) => ({
           product: entry.product.id,
           quantity: entry.quantity,
@@ -538,6 +578,8 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
       setCart([]);
       setCustomerName("");
       setCustomerPhone("");
+      setSelectedPhoneSellerId("");
+      setSelectedMaintenanceSellerId("");
       setPaidAmountInput("");
       setSecondPaidAmountInput("");
       setHasMultiplePayments(false);
@@ -1303,6 +1345,70 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
                         className="h-10 w-full rounded-xl border border-border bg-background px-3.5 text-xs text-foreground focus:border-[#2563EB] focus:outline-none"
                       />
                     </div>
+
+                    {hasPhoneInCart || hasMaintenanceInCart ? (
+                      <div className="space-y-3 rounded-xl border border-[#2563EB]/25 bg-[#2563EB]/5 p-3">
+                        <p className="text-[11px] font-bold text-[#2563EB]">
+                          تحديد البائع المسؤول عن الأصناف المختارة
+                        </p>
+
+                        {hasPhoneInCart ? (
+                          <div className="space-y-1">
+                            <label
+                              htmlFor="pos-phone-seller"
+                              className="block text-xs font-semibold text-foreground"
+                            >
+                              بائع الهواتف (Phone Seller)
+                            </label>
+                            <select
+                              id="pos-phone-seller"
+                              value={selectedPhoneSellerId}
+                              onChange={(e) =>
+                                setSelectedPhoneSellerId(e.target.value)
+                              }
+                              className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground focus:border-[#2563EB] focus:outline-none"
+                            >
+                              <option value="">
+                                — اختر بائع الهواتف (اختياري) —
+                              </option>
+                              {phoneSellers.map((seller) => (
+                                <option key={seller.id} value={seller.id}>
+                                  {seller.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : null}
+
+                        {hasMaintenanceInCart ? (
+                          <div className="space-y-1">
+                            <label
+                              htmlFor="pos-maintenance-seller"
+                              className="block text-xs font-semibold text-foreground"
+                            >
+                              بائع الصيانة (Maintenance Seller)
+                            </label>
+                            <select
+                              id="pos-maintenance-seller"
+                              value={selectedMaintenanceSellerId}
+                              onChange={(e) =>
+                                setSelectedMaintenanceSellerId(e.target.value)
+                              }
+                              className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground focus:border-[#2563EB] focus:outline-none"
+                            >
+                              <option value="">
+                                — اختر بائع الصيانة (اختياري) —
+                              </option>
+                              {maintenanceSellers.map((seller) => (
+                                <option key={seller.id} value={seller.id}>
+                                  {seller.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* Totals Breakdown */}
