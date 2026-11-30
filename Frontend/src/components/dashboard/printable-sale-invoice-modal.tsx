@@ -122,7 +122,7 @@ export async function generateSaleInvoicePdfBlob(
   const minHeight = 1754;
   const extraSellerHeight = sellerEntries.length > 0 ? 96 : 0;
   const extraRowsHeight =
-    Math.max(0, (sale.items.length - 5) * 85) + extraSellerHeight;
+    Math.max(0, (sale.items.length - 4) * 85) + extraSellerHeight;
   const height = minHeight + extraRowsHeight;
 
   const canvas = document.createElement("canvas");
@@ -566,7 +566,32 @@ export async function generateSaleInvoicePdfBlob(
     );
   }
 
-  cursorY += bottomBoxH + 54;
+  cursorY += bottomBoxH + 34;
+
+  // Warranty Notice Box
+  const warrantyBoxH = 88;
+  drawRoundedRect(ctx, margin, cursorY, cardW, warrantyBoxH, 16);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fill();
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.direction = "rtl";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "700 20px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
+  ctx.fillText(
+    "ضمان 30 يوم من الفرع ضد عيوب الصناعة",
+    width / 2,
+    cursorY + 36,
+  );
+
+  ctx.fillStyle = "#dc2626";
+  ctx.font = "700 18px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
+  ctx.fillText("غير شامل نزول نسبة البطارية", width / 2, cursorY + 68);
+
+  cursorY += warrantyBoxH + 28;
 
   // Footer
   ctx.strokeStyle = "#cbd5e1";
@@ -1006,6 +1031,16 @@ export function PrintableSaleInvoiceModal({
                     </div>
                   ) : null}
                 </div>
+              </div>
+
+              {/* Warranty Notice */}
+              <div className="rounded-xl border border-border bg-background/70 px-4 py-3 text-center space-y-1">
+                <p className="text-xs sm:text-sm font-bold text-foreground">
+                  ضمان 30 يوم من الفرع ضد عيوب الصناعة
+                </p>
+                <p className="text-xs font-bold text-danger">
+                  غير شامل نزول نسبة البطارية
+                </p>
               </div>
 
               {/* Footer */}
