@@ -4,6 +4,9 @@ const cookieParser = require("cookie-parser");
 const helmet = require("helmet");
 
 const healthRoutes = require("./routes/index.routes");
+const {
+  arabicResponseMiddleware,
+} = require("./middleware/arabic-response.middleware");
 
 const app = express();
 
@@ -48,6 +51,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(cookieParser());
+app.use(arabicResponseMiddleware);
 
 // Home Route
 app.get("/", (req, res) => {
