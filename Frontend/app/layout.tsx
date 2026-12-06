@@ -3,6 +3,8 @@ import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import { ThemeProvider } from "@/src/components/providers/theme-provider";
 import { ToastProvider } from "@/src/components/providers/toast-provider";
 import { AuthProvider } from "@/src/components/providers/auth-provider";
+import { ElsorySplashLoader } from "@/src/components/ui/elsory-splash-loader";
+import { ElsoryCustomCursor } from "@/src/components/ui/elsory-custom-cursor";
 import "./globals.css";
 
 const arabicFont = IBM_Plex_Sans_Arabic({
@@ -35,6 +37,8 @@ export default function RootLayout({
       <body suppressHydrationWarning className="min-h-full font-sans">
         <ThemeProvider>
           <AuthProvider>
+            <ElsorySplashLoader />
+            <ElsoryCustomCursor />
             {children}
             <ToastProvider />
           </AuthProvider>

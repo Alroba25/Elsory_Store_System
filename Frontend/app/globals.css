@@ -185,6 +185,35 @@ button {
   animation: elsory-pulse-subtle 4s ease-in-out infinite;
 }
 
+@keyframes elsory-logo-fill-rise {
+  0% {
+    clip-path: inset(100% 0% 0% 0%);
+  }
+  70% {
+    clip-path: inset(0% 0% 0% 0%);
+  }
+  100% {
+    clip-path: inset(0% 0% 0% 0%);
+  }
+}
+
+@keyframes elsory-cursor-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.elsory-logo-fill-loop {
+  animation: elsory-logo-fill-rise 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.elsory-cursor-spin {
+  animation: elsory-cursor-rotate 11s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -195,7 +224,9 @@ button {
   .animate-fade-up-delay-2,
   .animate-fade-up-delay-3,
   .animate-float-slow,
-  .animate-pulse-subtle {
+  .animate-pulse-subtle,
+  .elsory-logo-fill-loop,
+  .elsory-cursor-spin {
     animation: none !important;
     transform: none !important;
     opacity: 1 !important;

@@ -14,6 +14,7 @@ import {
   PrintableProductBarcodesModal,
   printProductBarcodesSheet,
 } from "@/src/components/dashboard/printable-product-barcodes-modal";
+import { OwnerInventorySummary } from "@/src/components/dashboard/owner/owner-inventory-summary";
 import {
   createOwnerProduct,
   DashboardApiError,
@@ -33,6 +34,9 @@ import {
 
 export function OwnerProductsSection() {
   const [products, setProducts] = useState<StoreProductItem[]>([]);
+  const [allActiveSnapshot, setAllActiveSnapshot] = useState<
+    StoreProductItem[]
+  >([]);
   const [showInactiveProducts, setShowInactiveProducts] =
     useState<boolean>(false);
   const [productTypeFilter, setProductTypeFilter] = useState<
@@ -124,6 +128,9 @@ export function OwnerProductsSection() {
             ];
           }
           setProducts(allItems);
+          if (!typeFilter && !nameSearch.trim()) {
+            setAllActiveSnapshot(allItems);
+          }
         }
       } catch (error: unknown) {
         toast.error(
@@ -396,6 +403,17 @@ export function OwnerProductsSection() {
   return (
     <>
       <div className="space-y-6">
+        {/* Inventory Valuation & Count Summary (Store vs Warehouse) */}
+        <OwnerInventorySummary
+          products={allActiveSnapshot.length > 0 ? allActiveSnapshot : products}
+          onQuickFilter={(loc, type) => {
+            setShowInactiveProducts(false);
+            setProductLocationFilter(loc);
+            setProductTypeFilter(type);
+            void loadProducts(false, type, productSearchName);
+          }}
+        />
+
         {/* Add New Product Card (POST /products) */}
         <section className="rounded-2xl border border-border bg-surface p-6 sm:p-8 shadow-2xs space-y-5">
           <div className="border-b border-border pb-4">
