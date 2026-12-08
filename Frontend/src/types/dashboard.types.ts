@@ -277,6 +277,8 @@ export interface ReturnedInvoiceItem {
   quantity: number;
   unitPrice: number;
   refundAmount: number;
+  condition?: ReturnItemCondition;
+  returnTo?: StockLocation;
   reason: string;
 }
 

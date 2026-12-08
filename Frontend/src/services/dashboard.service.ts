@@ -374,6 +374,18 @@ function normalizeReturn(raw: JsonRecord): StoreReturnRecord {
       quantity: asNumber(item.quantity, 1),
       unitPrice: asNumber(item.unitPrice, 0),
       refundAmount: asNumber(item.refundAmount, 0),
+      condition:
+        item.condition === "damaged"
+          ? "damaged"
+          : item.condition === "salable"
+            ? "salable"
+            : undefined,
+      returnTo:
+        item.returnTo === "warehouse"
+          ? "warehouse"
+          : item.returnTo === "store"
+            ? "store"
+            : undefined,
       reason: asString(item.reason),
     })),
     totalRefundAmount: asNumber(raw.totalRefundAmount, 0),

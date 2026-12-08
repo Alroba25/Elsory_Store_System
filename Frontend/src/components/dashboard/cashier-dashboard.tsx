@@ -2284,11 +2284,41 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
                                 إجمالي المرتجع: {ret.totalRefundAmount} ج.م
                               </span>
                               <span>المسترد: {ret.refundedAmount} ج.م</span>
-                              <span className="font-semibold text-foreground">
+                              <span
+                                className={`font-semibold ${
+                                  ret.refundRemainingAmount > 0
+                                    ? "text-danger"
+                                    : "text-foreground"
+                                }`}
+                              >
                                 المتبقي للاسترداد: {ret.refundRemainingAmount}{" "}
                                 ج.م
                               </span>
                             </div>
+                            {ret.items.length > 0 ? (
+                              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                {ret.items.map((it) => (
+                                  <span
+                                    key={it.id}
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                                      it.condition === "damaged"
+                                        ? "border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                    }`}
+                                  >
+                                    <span>{it.productName}</span>
+                                    <span>•</span>
+                                    <span>
+                                      {it.condition === "damaged"
+                                        ? "تالف"
+                                        : it.returnTo === "warehouse"
+                                          ? "سليم (المخزن)"
+                                          : "سليم (المحل)"}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
                           </div>
 
                           {canRefund ? (
@@ -2350,8 +2380,9 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
                               </div>
 
                               <div>
-                                <label className="block text-[11px] text-muted mb-1">
-                                  المبلغ (بحد أقصى {ret.refundRemainingAmount})
+                                <label className="block text-[11px] font-semibold text-foreground mb-1">
+                                  قيمة الاسترداد (يمكنك التعديل — بحد أقصى{" "}
+                                  {ret.refundRemainingAmount} ج.م)
                                 </label>
                                 <input
                                   type="number"

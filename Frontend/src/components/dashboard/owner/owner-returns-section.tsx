@@ -15,6 +15,61 @@ import {
   fetchReturnsList,
   type StoreReturnRecord,
 } from "@/src/services/dashboard.service";
+import { OWNER_PAYMENT_METHOD_LABELS } from "@/src/components/dashboard/owner/owner-helpers";
+
+const REFUND_STATUS_META: Readonly<
+  Record<
+    StoreReturnRecord["refundStatus"],
+    { label: string; badgeClass: string }
+  >
+> = {
+  pending: {
+    label: "لم يتم صرف المبلغ بعد",
+    badgeClass:
+      "border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400",
+  },
+  partially_refunded: {
+    label: "تم صرف جزء من المبلغ",
+    badgeClass:
+      "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  },
+  refunded: {
+    label: "تم صرف المبلغ بالكامل",
+    badgeClass:
+      "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  },
+  not_required: {
+    label: "خُصم من المديونية (لا يتطلب صرف)",
+    badgeClass: "border-border bg-surface text-muted",
+  },
+};
+
+function renderConditionBadge(
+  condition?: "salable" | "damaged",
+  returnTo?: "store" | "warehouse",
+) {
+  if (condition === "damaged") {
+    return (
+      <span className="inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+        تالف (توالف)
+      </span>
+    );
+  }
+  if (condition === "salable") {
+    const dest =
+      returnTo === "warehouse"
+        ? "إلى المخزن"
+        : returnTo === "store"
+          ? "إلى المحل"
+          : "";
+    return (
+      <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+        سليم{dest ? ` (${dest})` : ""}
+      </span>
+    );
+  }
+  return null;
+}
 
 export function OwnerReturnsSection() {
   const [returnsInvoiceFilter, setReturnsInvoiceFilter] = useState<string>("");
@@ -148,19 +203,41 @@ export function OwnerReturnsSection() {
                     key={ret.id}
                     className="flex flex-wrap items-center justify-between gap-4 p-4"
                   >
-                    <div className="space-y-1">
-                      <div className="text-sm font-bold text-foreground">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
                         <span dir="ltr" className="font-mono">
                           {ret.returnNumber}
-                        </span>{" "}
-                        — فاتورة:{" "}
-                        <span dir="ltr" className="font-mono text-muted">
-                          {ret.invoiceNumber}
+                        </span>
+                        <span className="text-xs font-normal text-muted">
+                          — فاتورة:{" "}
+                          <span dir="ltr" className="font-mono">
+                            {ret.invoiceNumber}
+                          </span>
+                        </span>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                            (
+                              REFUND_STATUS_META[ret.refundStatus] ??
+                              REFUND_STATUS_META.pending
+                            ).badgeClass
+                          }`}
+                        >
+                          {
+                            (
+                              REFUND_STATUS_META[ret.refundStatus] ??
+                              REFUND_STATUS_META.pending
+                            ).label
+                          }
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
                         <span>إجمالي المرتجع: {ret.totalRefundAmount} ج.م</span>
                         <span>المسترد فعلياً: {ret.refundedAmount} ج.م</span>
+                        {ret.refundRemainingAmount > 0 ? (
+                          <strong className="text-danger">
+                            متبقي للصرف: {ret.refundRemainingAmount} ج.م
+                          </strong>
+                        ) : null}
                         <span>الكاشير: {ret.cashierName}</span>
                       </div>
                     </div>
@@ -186,11 +263,31 @@ export function OwnerReturnsSection() {
             )}
 
             {selectedReturn ? (
-              <div className="rounded-2xl border border-border bg-background p-5 space-y-3">
-                <div className="flex items-center justify-between border-b border-border pb-2">
-                  <h4 className="text-sm font-bold text-foreground">
-                    تفاصيل المرتجع {selectedReturn.returnNumber}
-                  </h4>
+              <div className="rounded-2xl border border-[#2563EB]/30 bg-background p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-bold text-foreground">
+                      تفاصيل المرتجع{" "}
+                      <span dir="ltr" className="font-mono text-[#2563EB]">
+                        {selectedReturn.returnNumber}
+                      </span>
+                    </h4>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                        (
+                          REFUND_STATUS_META[selectedReturn.refundStatus] ??
+                          REFUND_STATUS_META.pending
+                        ).badgeClass
+                      }`}
+                    >
+                      {
+                        (
+                          REFUND_STATUS_META[selectedReturn.refundStatus] ??
+                          REFUND_STATUS_META.pending
+                        ).label
+                      }
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setSelectedReturn(null)}
@@ -199,19 +296,91 @@ export function OwnerReturnsSection() {
                     إغلاق
                   </button>
                 </div>
+
+                {/* Refund Financial Summary */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="rounded-xl border border-border bg-surface p-3">
+                    <span className="block text-[11px] text-muted">
+                      قيمة المرتجع
+                    </span>
+                    <strong className="mt-0.5 block font-bold text-foreground">
+                      {selectedReturn.totalRefundAmount} ج.م
+                    </strong>
+                  </div>
+                  <div className="rounded-xl border border-border bg-surface p-3">
+                    <span className="block text-[11px] text-muted">
+                      المطلوب استرداده
+                    </span>
+                    <strong className="mt-0.5 block font-bold text-foreground">
+                      {selectedReturn.refundDue} ج.م
+                    </strong>
+                  </div>
+                  <div className="rounded-xl border border-border bg-surface p-3">
+                    <span className="block text-[11px] text-muted">
+                      تم صرفه فعلياً
+                    </span>
+                    <strong className="mt-0.5 block font-bold text-emerald-600 dark:text-emerald-400">
+                      {selectedReturn.refundedAmount} ج.م
+                    </strong>
+                  </div>
+                  <div className="rounded-xl border border-border bg-surface p-3">
+                    <span className="block text-[11px] text-muted">
+                      المتبقي للصرف
+                    </span>
+                    <strong
+                      className={`mt-0.5 block font-bold ${
+                        selectedReturn.refundRemainingAmount > 0
+                          ? "text-danger"
+                          : "text-emerald-600 dark:text-emerald-400"
+                      }`}
+                    >
+                      {selectedReturn.refundRemainingAmount} ج.م
+                    </strong>
+                  </div>
+                </div>
+
+                {selectedReturn.refundPayments.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs">
+                    <span className="font-bold text-foreground">
+                      دفعات الاسترداد المصروفة:
+                    </span>
+                    {selectedReturn.refundPayments.map((pmt, idx) => (
+                      <span
+                        key={`${pmt.method}-${idx}`}
+                        className="rounded-lg border border-[#2563EB]/30 bg-[#2563EB]/10 px-2.5 py-0.5 font-bold text-[#2563EB]"
+                      >
+                        {OWNER_PAYMENT_METHOD_LABELS[pmt.method] ?? pmt.method}:{" "}
+                        {pmt.amount} ج.م
+                      </span>
+                    ))}
+                  </div>
+                ) : selectedReturn.refundRemainingAmount > 0 ? (
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    تنبيه: لم يتم صرف مبلغ الاسترداد ({selectedReturn.refundRemainingAmount} ج.م) للعميل بعد — يمكن للكاشير صرف المبلغ كاملاً أو تعديل قيمة الصرف الجزئي من شاشة المرتجعات.
+                  </div>
+                ) : null}
+
                 <div className="divide-y divide-border rounded-xl border border-border bg-surface">
                   {selectedReturn.items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs"
                     >
-                      <div>
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-foreground">
                           {item.productName}
                         </span>
+                        {renderConditionBadge(item.condition, item.returnTo)}
+                        {item.imei ? (
+                          <span
+                            dir="ltr"
+                            className="rounded bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#2563EB]"
+                          >
+                            IMEI: {item.imei}
+                          </span>
+                        ) : null}
                         {item.reason ? (
                           <span className="text-muted">
-                            {" "}
                             — السبب: {item.reason}
                           </span>
                         ) : null}
