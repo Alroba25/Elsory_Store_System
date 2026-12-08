@@ -8,8 +8,56 @@ import { buildRepeatedCanvasPdfBlob } from "@/src/utils/pdf-builder";
 
 export type BarcodePrintOrientation = "landscape" | "rotated";
 
+export type BarcodeLabelSizeId =
+  | "40x25"
+  | "38x25"
+  | "50x25"
+  | "50x30"
+  | "58x30"
+  | "58x40";
+
+export interface BarcodeLabelPreset {
+  id: BarcodeLabelSizeId;
+  label: string;
+  widthMm: number;
+  heightMm: number;
+}
+
+export const BARCODE_LABEL_PRESETS: readonly BarcodeLabelPreset[] = [
+  { id: "40x25", label: "40×25 مم (افتراضي)", widthMm: 40, heightMm: 25 },
+  { id: "38x25", label: "38×25 مم", widthMm: 38, heightMm: 25 },
+  { id: "50x25", label: "50×25 مم", widthMm: 50, heightMm: 25 },
+  { id: "50x30", label: "50×30 مم", widthMm: 50, heightMm: 30 },
+  { id: "58x30", label: "58×30 مم", widthMm: 58, heightMm: 30 },
+  { id: "58x40", label: "58×40 مم", widthMm: 58, heightMm: 40 },
+] as const;
+
+const LABEL_SIZE_STORAGE_KEY = "elsory_barcode_label_size";
 const ARABIC_FONT_FAMILY = "'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif";
 const MONO_FONT_FAMILY = "ui-monospace, SFMono-Regular, Menlo, monospace";
+const PX_PER_MM = 12; // ~305 DPI crisp thermal rendering
+
+function getPresetById(id: BarcodeLabelSizeId): BarcodeLabelPreset {
+  return (
+    BARCODE_LABEL_PRESETS.find((p) => p.id === id) ?? BARCODE_LABEL_PRESETS[0]
+  );
+}
+
+function loadSavedLabelSize(): BarcodeLabelSizeId {
+  if (typeof window === "undefined") return "40x25";
+  try {
+    const saved = window.localStorage.getItem(LABEL_SIZE_STORAGE_KEY);
+    if (
+      saved &&
+      BARCODE_LABEL_PRESETS.some((preset) => preset.id === saved)
+    ) {
+      return saved as BarcodeLabelSizeId;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return "40x25";
+}
 
 function wrapTextToLines(
   ctx: CanvasRenderingContext2D,
@@ -45,7 +93,7 @@ function fitWrappedText(
   fontWeight = 700,
 ): { lines: string[]; fontSize: number } {
   const clean = text.trim();
-  if (!clean) return { lines: [], fontSize: fontSizes[0] ?? 28 };
+  if (!clean) return { lines: [], fontSize: fontSizes[0] ?? 22 };
 
   for (const size of fontSizes) {
     ctx.font = `${fontWeight} ${size}px ${ARABIC_FONT_FAMILY}`;
@@ -58,14 +106,13 @@ function fitWrappedText(
     }
   }
 
-  const fallbackSize = fontSizes[fontSizes.length - 1] ?? 22;
+  const fallbackSize = fontSizes[fontSizes.length - 1] ?? 18;
   ctx.font = `${fontWeight} ${fallbackSize}px ${ARABIC_FONT_FAMILY}`;
   const rawLines = wrapTextToLines(ctx, clean, maxWidth);
   if (rawLines.length <= maxLines) {
     return { lines: rawLines, fontSize: fallbackSize };
   }
 
-  // Merge overflow words into the final allowed line so zero text is lost
   const merged = rawLines.slice(0, maxLines - 1);
   merged.push(rawLines.slice(maxLines - 1).join(" "));
   return { lines: merged, fontSize: fallbackSize };
@@ -121,18 +168,24 @@ export function Code128BarcodeSvg({
 }
 
 /**
- * Renders a single high-resolution 58mm x 30mm landscape (horizontal) thermal barcode sticker
- * onto an HTMLCanvasElement — no price, large auto-fitted clear text, and high-contrast Code 128 bars.
+ * Renders a single high-resolution thermal barcode sticker sized precisely to `preset`
+ * (e.g. 40mm x 25mm at 305 DPI) with:
+ * - Guaranteed ISO/IEC 15417 left & right Quiet Zones (>= 10 modules each) so scanners read 100% reliably
+ * - Centered ELSORY STORE header, bold product name, crisp integer-pixel Code 128 bars, and readable digits
+ * - Strictly NO product price anywhere on the label
  */
 function renderSingleBarcodeStickerCanvas(
   product: StoreProductItem,
   barcodeValue: string,
-  index: number,
-  total: number,
+  preset: BarcodeLabelPreset,
 ): HTMLCanvasElement {
-  const width = 696; // 58mm at ~305 DPI (wide landscape)
-  const height = 360; // 30mm at ~305 DPI
-  const padX = 20;
+  const width = Math.round(preset.widthMm * PX_PER_MM);
+  const height = Math.round(preset.heightMm * PX_PER_MM);
+  const scale = Math.min(width / 480, height / 300);
+
+  const padX = Math.max(16, Math.round(width * 0.045));
+  const padTop = Math.max(12, Math.round(height * 0.045));
+  const padBottom = Math.max(14, Math.round(height * 0.055));
   const maxTextWidth = width - padX * 2;
 
   const canvas = document.createElement("canvas");
@@ -142,121 +195,114 @@ function renderSingleBarcodeStickerCanvas(
   const ctx = canvas.getContext("2d");
   if (!ctx) return canvas;
 
-  void index;
-  void total;
-
-  // Pure white background
+  // Pure white label background
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
 
-  // Top Header Row: Store Name
+  // 1. Store Header (centered so neither side can ever clip)
+  const headerFontSize = Math.max(18, Math.round(21 * scale));
   ctx.fillStyle = "#000000";
   ctx.direction = "ltr";
-  ctx.font = `700 22px ${ARABIC_FONT_FAMILY}`;
-  ctx.textAlign = "left";
-  ctx.fillText("ELSORY STORE", padX, 29);
+  ctx.textAlign = "center";
+  ctx.font = `800 ${headerFontSize}px ${ARABIC_FONT_FAMILY}`;
+  const headerBaselineY = padTop + headerFontSize - 2;
+  ctx.fillText("ELSORY STORE", width / 2, headerBaselineY, maxTextWidth);
 
-  ctx.direction = "rtl";
-  ctx.font = `700 23px ${ARABIC_FONT_FAMILY}`;
-  ctx.textAlign = "right";
-  ctx.fillText("السوري ستور", width - padX, 29);
-
-  // Header divider line
+  // Thin crisp header divider
+  const dividerY = headerBaselineY + Math.max(6, Math.round(7 * scale));
   ctx.fillStyle = "#000000";
-  ctx.fillRect(padX, 39, maxTextWidth, 2);
+  ctx.fillRect(padX, dividerY, maxTextWidth, 2);
 
-  // Brand & Model string (if available)
-  const brandModel = [product.brand, product.model]
-    .map((part) => part?.trim())
-    .filter(Boolean)
-    .join(" • ");
+  // 2. Product Name (+ optional compact brand) — NO price anywhere
+  const brandClean = product.brand?.trim();
+  const displayName = product.name.trim();
+  const hasBrand = Boolean(
+    brandClean &&
+      !displayName.toLowerCase().includes(brandClean.toLowerCase()),
+  );
 
-  // Product Name — large, bold, auto-wrapped up to 2 lines so every word fits clearly
   ctx.fillStyle = "#000000";
   ctx.direction = "rtl";
   ctx.textAlign = "center";
 
-  const nameFontSizes = brandModel
-    ? [40, 36, 32, 28, 25, 22]
-    : [42, 38, 34, 30, 27, 24];
+  const baseNameSizes = (hasBrand ? [28, 25, 22, 20, 18] : [32, 28, 25, 22, 19]).map(
+    (s) => Math.max(16, Math.round(s * scale)),
+  );
   const fittedName = fitWrappedText(
     ctx,
-    product.name,
+    displayName,
     maxTextWidth,
-    nameFontSizes,
-    2,
-    700,
+    baseNameSizes,
+    hasBrand ? 1 : 2,
+    800,
   );
 
-  ctx.font = `700 ${fittedName.fontSize}px ${ARABIC_FONT_FAMILY}`;
-  let textBottomY = 41;
+  ctx.font = `800 ${fittedName.fontSize}px ${ARABIC_FONT_FAMILY}`;
+  let textBottomY = dividerY + Math.max(6, Math.round(7 * scale));
 
   if (fittedName.lines.length <= 1) {
-    const singleLine = fittedName.lines[0] ?? product.name;
-    const baselineY = brandModel ? 82 : 90;
-    ctx.fillText(singleLine, width / 2, baselineY, maxTextWidth);
-    textBottomY = baselineY + 12;
+    const lineY = textBottomY + fittedName.fontSize;
+    ctx.fillText(
+      fittedName.lines[0] ?? displayName,
+      width / 2,
+      lineY,
+      maxTextWidth,
+    );
+    textBottomY = lineY + Math.max(5, Math.round(5 * scale));
   } else {
-    const lineHeight = Math.round(fittedName.fontSize * 1.18);
-    const firstLineY = brandModel ? 73 : 78;
-    fittedName.lines.forEach((line, lineIdx) => {
-      const baselineY = firstLineY + lineIdx * lineHeight;
-      ctx.fillText(line, width / 2, baselineY, maxTextWidth);
-      textBottomY = baselineY + 10;
+    const lineHeight = Math.round(fittedName.fontSize * 1.15);
+    fittedName.lines.forEach((line, idx) => {
+      const lineY = textBottomY + fittedName.fontSize + idx * lineHeight;
+      ctx.fillText(line, width / 2, lineY, maxTextWidth);
+      if (idx === fittedName.lines.length - 1) {
+        textBottomY = lineY + Math.max(5, Math.round(5 * scale));
+      }
     });
   }
 
-  // Brand & Model — large, bold, pure black (no gray dithering on thermal printers)
-  if (brandModel) {
-    const brandSizes =
-      fittedName.lines.length > 1 ? [25, 23, 21, 19] : [28, 26, 24, 21];
-    const fittedBrand = fitWrappedText(
-      ctx,
-      brandModel,
-      maxTextWidth,
-      brandSizes,
-      1,
-      700,
-    );
-    ctx.font = `700 ${fittedBrand.fontSize}px ${ARABIC_FONT_FAMILY}`;
-    const brandBaselineY = textBottomY + Math.round(fittedBrand.fontSize * 0.85);
-    ctx.fillText(
-      fittedBrand.lines[0] ?? brandModel,
-      width / 2,
-      brandBaselineY,
-      maxTextWidth,
-    );
-    textBottomY = brandBaselineY + 8;
+  if (hasBrand && brandClean) {
+    const brandFontSize = Math.max(15, Math.round(18 * scale));
+    ctx.font = `700 ${brandFontSize}px ${ARABIC_FONT_FAMILY}`;
+    const brandY = textBottomY + brandFontSize - 2;
+    ctx.fillText(brandClean, width / 2, brandY, maxTextWidth);
+    textBottomY = brandY + Math.max(6, Math.round(6 * scale));
   }
 
-  // Code 128 Barcode Bars (crisp integer module width so scanners read it 100% accurately)
+  // 3. Code 128 Barcode with guaranteed Quiet Zones (>= 10 modules on BOTH sides)
   const { bars, totalModules } = encodeCode128Bars(barcodeValue);
-  const availableBarcodeWidth = width - 24;
-  const modulePx = Math.max(2, Math.floor(availableBarcodeWidth / totalModules));
-  const actualBarcodeWidth = totalModules * modulePx;
-  const startX = Math.floor((width - actualBarcodeWidth) / 2);
+  const quietModulesEachSide = 11;
+  const totalWithQuiet = totalModules + quietModulesEachSide * 2;
 
-  const digitsFontSize = barcodeValue.length <= 14 ? 32 : 28;
-  const digitsBaselineY = height - 12;
-  const barTopY = Math.min(textBottomY + 8, height - 156);
-  const barBottomY = digitsBaselineY - digitsFontSize - 6;
-  const barHeight = Math.max(96, barBottomY - barTopY);
+  // Use integer module width when possible; if barcode is very dense on 38/40mm, use exact sub-pixel-free scaling
+  const rawModulePx = width / totalWithQuiet;
+  const modulePx = rawModulePx >= 2 ? Math.floor(rawModulePx) : rawModulePx;
+  const actualBarcodeWidth = totalModules * modulePx;
+  const startX = (width - actualBarcodeWidth) / 2;
+
+  // 4. Human-readable digits cleanly positioned inside safe bottom margin
+  const digitsFontSize = Math.max(
+    18,
+    Math.round((barcodeValue.length <= 14 ? 23 : 20) * scale),
+  );
+  const digitsBaselineY = height - padBottom;
+  const barTopY = Math.round(textBottomY + Math.max(6, Math.round(6 * scale)));
+  const barBottomY = Math.round(
+    digitsBaselineY - digitsFontSize - Math.max(6, Math.round(6 * scale)),
+  );
+  const barHeight = Math.max(Math.round(64 * scale), barBottomY - barTopY);
 
   ctx.fillStyle = "#000000";
   for (const bar of bars) {
-    ctx.fillRect(
-      startX + bar.x * modulePx,
-      barTopY,
-      bar.width * modulePx,
-      barHeight,
-    );
+    const bx = Math.round(startX + bar.x * modulePx);
+    const bw = Math.max(1, Math.round((bar.x + bar.width) * modulePx + startX) - bx);
+    ctx.fillRect(bx, barTopY, bw, barHeight);
   }
 
-  // Human-readable barcode digits below bars (large, bold, pure black — no price)
+  // Draw barcode digits below the bars (bold monospace, centered, never clipped)
   ctx.direction = "ltr";
   ctx.textAlign = "center";
   ctx.fillStyle = "#000000";
-  ctx.font = `700 ${digitsFontSize}px ${MONO_FONT_FAMILY}`;
+  ctx.font = `800 ${digitsFontSize}px ${MONO_FONT_FAMILY}`;
   const displayDigits =
     barcodeValue.length <= 14
       ? barcodeValue.split("").join(" ")
@@ -268,12 +314,13 @@ function renderSingleBarcodeStickerCanvas(
 
 /**
  * Generates a genuine multi-page PDF (`application/pdf`) where each barcode sticker
- * is on its own separate landscape page (58mm x 30mm), with zero browser Date or URL headers/footers.
+ * matches the exact physical label dimensions (e.g. 40mm x 25mm), with zero browser headers/footers.
  */
 export function generateProductBarcodesPdfBlob(
   product: StoreProductItem,
   customCount?: number,
   orientation: BarcodePrintOrientation = "landscape",
+  labelSizeId: BarcodeLabelSizeId = "40x25",
 ): Blob | null {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return null;
@@ -286,15 +333,15 @@ export function generateProductBarcodesPdfBlob(
     Math.min(500, customCount ?? Math.max(1, product.quantity)),
   );
 
-  // 58mm x 30mm landscape thermal barcode sticker in PDF points (1mm = 2.83465pt)
-  const landscapeWidthPt = 58 * 2.83465;
-  const landscapeHeightPt = 30 * 2.83465;
+  const preset = getPresetById(labelSizeId);
+  // Exact physical label dimensions in PDF points (1mm = 2.83465pt)
+  const landscapeWidthPt = preset.widthMm * 2.83465;
+  const landscapeHeightPt = preset.heightMm * 2.83465;
 
   const landscapeCanvas = renderSingleBarcodeStickerCanvas(
     product,
     barcodeValue,
-    0,
-    count,
+    preset,
   );
 
   if (orientation === "rotated") {
@@ -335,6 +382,9 @@ export function PrintableProductBarcodesModal({
 }: PrintableProductBarcodesModalProps) {
   const defaultCount = product ? Math.max(1, product.quantity) : 1;
   const [customCount, setCustomCount] = useState<number>(defaultCount);
+  const [labelSizeId, setLabelSizeId] = useState<BarcodeLabelSizeId>(() =>
+    loadSavedLabelSize(),
+  );
   const [orientation, setOrientation] =
     useState<BarcodePrintOrientation>("landscape");
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
@@ -345,6 +395,7 @@ export function PrintableProductBarcodesModal({
     1,
     Math.min(500, customCount || defaultCount),
   );
+  const activePreset = getPresetById(labelSizeId);
 
   useEffect(() => {
     if (!product || !product.barcode) return;
@@ -355,6 +406,7 @@ export function PrintableProductBarcodesModal({
         product,
         effectiveCount,
         orientation,
+        labelSizeId,
       );
       if (blob) {
         objectUrl = URL.createObjectURL(blob);
@@ -368,9 +420,18 @@ export function PrintableProductBarcodesModal({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [product, effectiveCount, orientation]);
+  }, [product, effectiveCount, orientation, labelSizeId]);
 
   if (!product || !product.barcode) return null;
+
+  const handleLabelSizeChange = (nextSize: BarcodeLabelSizeId) => {
+    setLabelSizeId(nextSize);
+    try {
+      window.localStorage.setItem(LABEL_SIZE_STORAGE_KEY, nextSize);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const handlePrintPdf = () => {
     try {
@@ -402,13 +463,29 @@ export function PrintableProductBarcodesModal({
                 ملف PDF ملصقات الباركود — {product.name}
               </h3>
               <p className="text-xs text-muted">
-                ملصق بالعرض (58×30 مم) بدون سعر — {effectiveCount} صفحة مستقلة
-                بخط كبير وواضح
+                مقاس الملصق ({activePreset.widthMm}×{activePreset.heightMm} مم)
+                بدون سعر — {effectiveCount} ملصق مستقل بهوامش مسح كاملة
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Label Physical Size Selector */}
+            <select
+              aria-label="مقاس ملصق الباركود"
+              value={labelSizeId}
+              onChange={(e) =>
+                handleLabelSizeChange(e.target.value as BarcodeLabelSizeId)
+              }
+              className="h-10 rounded-xl border border-border bg-surface px-3 text-xs font-bold text-foreground focus:border-[#2563EB] focus:outline-none"
+            >
+              {BARCODE_LABEL_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+
             <button
               type="button"
               onClick={() =>
@@ -423,7 +500,7 @@ export function PrintableProductBarcodesModal({
               <span>
                 {orientation === "landscape"
                   ? "بالعرض (أفقي)"
-                  : "تدوير 90° (حراري)"}
+                  : "تدوير 90°"}
               </span>
             </button>
 
@@ -432,7 +509,7 @@ export function PrintableProductBarcodesModal({
                 htmlFor="barcode-copies-count"
                 className="font-semibold text-muted"
               >
-                عدد الصفحات:
+                العدد:
               </label>
               <input
                 id="barcode-copies-count"
@@ -450,7 +527,7 @@ export function PrintableProductBarcodesModal({
             {pdfUrl ? (
               <a
                 href={pdfUrl}
-                download={`barcodes-${product.barcode}-${effectiveCount}.pdf`}
+                download={`barcodes-${product.barcode}-${activePreset.id}-${effectiveCount}.pdf`}
                 className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 text-xs font-bold text-foreground hover:border-[#2563EB] hover:text-[#2563EB]"
               >
                 <Download className="h-4 w-4" />
@@ -464,7 +541,7 @@ export function PrintableProductBarcodesModal({
               className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2563EB] px-4 text-xs font-bold text-white shadow-xs transition-opacity hover:opacity-95"
             >
               <Printer className="h-4 w-4" />
-              <span>طباعة ({effectiveCount}) باركود</span>
+              <span>طباعة ({effectiveCount})</span>
             </button>
 
             <button
@@ -478,7 +555,7 @@ export function PrintableProductBarcodesModal({
           </div>
         </div>
 
-        {/* Native PDF Viewer Iframe (Guaranteed Zero Browser Date/URL Headers) */}
+        {/* Native PDF Viewer Iframe (Zero Browser Date/URL Headers) */}
         <div className="bg-background p-4 sm:p-6 space-y-4">
           {pdfUrl ? (
             <iframe

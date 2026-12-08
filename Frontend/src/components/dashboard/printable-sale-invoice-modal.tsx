@@ -625,9 +625,32 @@ export async function generateSaleInvoicePdfBlob(
   return buildPdfBlobFromCanvases([{ canvas, widthPt, heightPt }]);
 }
 
+function wrapReceiptText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = words[0] ?? "";
+  for (let i = 1; i < words.length; i += 1) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i] ?? "";
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
 /**
- * Renders an 80mm Thermal POS Receipt (226.77pt width, dynamic height) at crisp
- * high-contrast 203+ DPI so shop thermal receipt printers print cleanly with zero clipping.
+ * Renders an 80mm Thermal POS Receipt (226.77pt width, dynamic height) at native
+ * 203 DPI thermal head width (576px = 72mm printable area) with large bold pure-black
+ * typography, collision-proof Arabic RTL layout, and safe bottom cutter feed margin.
  */
 export async function generateThermalReceipt80mmPdfBlob(
   sale: StoreSaleRecord,
@@ -640,56 +663,44 @@ export async function generateThermalReceipt80mmPdfBlob(
     `${window.location.origin}/images/elsory-logo.png`,
   );
 
-  const width = 640; // High-res canvas for 80mm thermal paper
-  const padX = 28;
+  // 576px = native 72mm printable width on 80mm 203-DPI thermal printers (zero blur)
+  const width = 576;
+  const padX = 24;
   const contentW = width - padX * 2;
   const fontFamily = "'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif";
   const monoFont = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
-  const sellerLines: string[] = [];
+  const sellerEntries: Array<{ label: string; name: string }> = [];
   if (sale.phoneSellerName?.trim()) {
-    sellerLines.push(`بائع الهواتف: ${sale.phoneSellerName.trim()}`);
+    sellerEntries.push({
+      label: "بائع الهواتف:",
+      name: sale.phoneSellerName.trim(),
+    });
   }
   if (sale.maintenanceSellerName?.trim()) {
-    sellerLines.push(`بائع الصيانة: ${sale.maintenanceSellerName.trim()}`);
+    sellerEntries.push({
+      label: "بائع الصيانة:",
+      name: sale.maintenanceSellerName.trim(),
+    });
   }
 
-  // Compute exact dynamic height based on items, sellers, and payments
-  const itemsHeight = sale.items.reduce((acc, item) => {
-    const hasImei = Boolean(item.imei);
-    const hasDiscount = item.discountAmount > 0 && !item.isGift;
-    return acc + 96 + (hasImei ? 28 : 0) + (hasDiscount ? 24 : 0);
-  }, 0);
-  const paymentsHeight = Math.max(1, sale.payments.length) * 34;
-  const metaRowsCount =
-    4 +
-    (sale.customerPhone?.trim() ? 1 : 0) +
-    sellerLines.length;
-  const estimatedHeight =
-    265 +
-    metaRowsCount * 36 +
-    itemsHeight +
-    paymentsHeight +
-    (sale.discountAmount > 0 ? 34 : 0) +
-    (sale.remainingAmount > 0 ? 36 : 0) +
-    340;
-  const height = Math.max(760, estimatedHeight);
-
+  // Allocate generous scratch height; we crop to exact drawn height + cutter feed at the end
+  const maxScratchHeight = Math.max(2200, 1400 + sale.items.length * 240);
   const canvas = document.createElement("canvas");
   canvas.width = width;
-  canvas.height = height;
+  canvas.height = maxScratchHeight;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  // Crisp white thermal paper background
+  // Pure white thermal background
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(0, 0, width, maxScratchHeight);
 
-  let y = 26;
+  let y = 24;
 
-  // Logo centered
+  // 1. Store Logo (centered)
   if (logoImg) {
-    const maxLogoW = 110;
+    const maxLogoW = 112;
     const maxLogoH = 84;
     const scale = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
     const drawW = logoImg.width * scale;
@@ -698,24 +709,28 @@ export async function generateThermalReceipt80mmPdfBlob(
     y += drawH + 14;
   }
 
-  // Store Name & Subtitle
+  // 2. Store Name & Subtitle (Large Bold)
   ctx.direction = "rtl";
   ctx.textAlign = "center";
   ctx.fillStyle = "#000000";
-  ctx.font = `800 30px ${fontFamily}`;
-  ctx.fillText("ELSORY STORE | السوري ستور", width / 2, y + 24);
-  y += 38;
+  ctx.font = `800 33px ${fontFamily}`;
+  ctx.fillText("ELSORY STORE | السوري ستور", width / 2, y + 28, contentW);
+  y += 44;
 
-  ctx.fillStyle = "#111111";
-  ctx.font = `600 18px ${fontFamily}`;
-  ctx.fillText("للهواتف الذكية ومنتجات Apple والإكسسوارات", width / 2, y + 16);
-  y += 30;
+  ctx.fillStyle = "#000000";
+  ctx.font = `700 20px ${fontFamily}`;
+  ctx.fillText(
+    "للهواتف الذكية ومنتجات Apple والإكسسوارات",
+    width / 2,
+    y + 18,
+    contentW,
+  );
+  y += 32;
 
-  // Thick solid divider
   const drawDivider = (dashed = false, thick = false) => {
     ctx.save();
     ctx.strokeStyle = "#000000";
-    ctx.lineWidth = thick ? 3 : 1.5;
+    ctx.lineWidth = thick ? 3 : 2;
     if (dashed) ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.moveTo(padX, y);
@@ -725,82 +740,102 @@ export async function generateThermalReceipt80mmPdfBlob(
     y += 18;
   };
 
-  y += 8;
+  y += 6;
   drawDivider(false, true);
 
-  // Invoice Number Banner
+  // 3. Invoice Title & Number (Large Bold)
   ctx.direction = "rtl";
   ctx.textAlign = "center";
   ctx.fillStyle = "#000000";
-  ctx.font = `700 20px ${fontFamily}`;
-  ctx.fillText("فاتورة مبيعات", width / 2, y + 14);
-  y += 30;
+  ctx.font = `800 26px ${fontFamily}`;
+  ctx.fillText("فاتورة مبيعات", width / 2, y + 22);
+  y += 36;
 
   ctx.direction = "ltr";
   ctx.textAlign = "center";
-  ctx.font = `700 21px ${monoFont}`;
-  ctx.fillText(sale.invoiceNumber, width / 2, y + 16, contentW);
-  y += 32;
-
-  const drawKeyVal = (
-    label: string,
-    value: string,
-    options: { bold?: boolean; ltrVal?: boolean; large?: boolean } = {},
-  ) => {
-    const size = options.large ? 24 : 19;
-    const weight = options.bold ? "800" : "600";
-
-    ctx.direction = "rtl";
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#000000";
-    ctx.font = `${weight} ${size}px ${fontFamily}`;
-    ctx.fillText(label, width - padX, y + size);
-
-    ctx.direction = options.ltrVal ? "ltr" : "rtl";
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#000000";
-    ctx.font = options.ltrVal
-      ? `${weight} ${size - 1}px ${monoFont}`
-      : `${weight} ${size}px ${fontFamily}`;
-    ctx.fillText(value, padX, y + size, contentW * 0.62);
-
-    y += size + 14;
-  };
+  ctx.fillStyle = "#000000";
+  ctx.font = `800 24px ${monoFont}`;
+  ctx.fillText(sale.invoiceNumber, width / 2, y + 20, contentW);
+  y += 36;
 
   drawDivider(true);
 
-  drawKeyVal("التاريخ:", formatInvoiceDate(sale.saleDate));
+  // Collision-proof RTL key/value drawer (wraps value cleanly onto next line if wide)
+  const drawKeyVal = (
+    label: string,
+    value: string,
+    options: { boldVal?: boolean; ltrVal?: boolean; fontSize?: number } = {},
+  ) => {
+    const size = options.fontSize ?? 23;
+    const labelFont = `700 ${size}px ${fontFamily}`;
+    const valWeight = options.boldVal === false ? "700" : "800";
+    const valFont = options.ltrVal
+      ? `${valWeight} ${size - 1}px ${monoFont}`
+      : `${valWeight} ${size}px ${fontFamily}`;
+
+    ctx.font = labelFont;
+    const labelW = ctx.measureText(label).width;
+    ctx.font = valFont;
+    const valW = ctx.measureText(value).width;
+
+    // Draw label on right (RTL start)
+    ctx.direction = "rtl";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#000000";
+    ctx.font = labelFont;
+    ctx.fillText(label, width - padX, y + size);
+
+    if (labelW + valW + 16 <= contentW) {
+      // Fits comfortably on one line with zero overlap
+      ctx.direction = options.ltrVal ? "ltr" : "rtl";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#000000";
+      ctx.font = valFont;
+      ctx.fillText(value, padX, y + size);
+      y += size + 16;
+    } else {
+      // Move value onto next line cleanly so Arabic text & numbers never collide
+      y += size + 8;
+      ctx.direction = options.ltrVal ? "ltr" : "rtl";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#000000";
+      ctx.font = valFont;
+      ctx.fillText(value, padX, y + size, contentW);
+      y += size + 16;
+    }
+  };
+
+  // 4. Date, Customer, Cashier, Sellers & Payment Status (Large & Bold)
+  drawKeyVal("التاريخ:", formatInvoiceDate(sale.saleDate), { fontSize: 22 });
   drawKeyVal("الكاشير:", sale.cashierName?.trim() || "—");
   drawKeyVal("العميل:", sale.customerName?.trim() || "عميل نقدي");
   if (sale.customerPhone?.trim()) {
     drawKeyVal("الهاتف:", sale.customerPhone.trim(), { ltrVal: true });
   }
-  sellerLines.forEach((line) => {
-    const [lbl, ...rest] = line.split(":");
-    drawKeyVal(`${lbl}:`, rest.join(":").trim(), { bold: true });
+  sellerEntries.forEach((entry) => {
+    drawKeyVal(entry.label, entry.name);
   });
   drawKeyVal(
     "حالة السداد:",
     PAYMENT_STATUS_LABELS[sale.paymentStatus] ?? sale.paymentStatus,
-    { bold: true },
   );
 
-  y += 4;
+  y += 6;
   drawDivider(false, true);
 
-  // Items Header
+  // 5. Items Section Header
   ctx.direction = "rtl";
   ctx.textAlign = "right";
   ctx.fillStyle = "#000000";
-  ctx.font = `800 20px ${fontFamily}`;
-  ctx.fillText(`الأصناف (${sale.items.length})`, width - padX, y + 18);
+  ctx.font = `800 24px ${fontFamily}`;
+  ctx.fillText(`الأصناف (${sale.items.length})`, width - padX, y + 20);
 
   ctx.textAlign = "left";
-  ctx.fillText("الإجمالي", padX, y + 18);
-  y += 32;
+  ctx.fillText("الإجمالي", padX, y + 20);
+  y += 34;
   drawDivider(true);
 
-  // Items List (stacked for 80mm readability)
+  // 6. Items List (Large, Bold, Multi-line Wrapped, Zero Overlap)
   sale.items.forEach((item, idx) => {
     const title = item.isGift
       ? `${item.productName} (هدية)`
@@ -809,9 +844,12 @@ export async function generateThermalReceipt80mmPdfBlob(
     ctx.direction = "rtl";
     ctx.textAlign = "right";
     ctx.fillStyle = "#000000";
-    ctx.font = `700 20px ${fontFamily}`;
-    ctx.fillText(title, width - padX, y + 20, contentW);
-    y += 28;
+    ctx.font = `800 26px ${fontFamily}`;
+    const wrappedTitle = wrapReceiptText(ctx, title, contentW);
+    wrappedTitle.forEach((line) => {
+      ctx.fillText(line, width - padX, y + 24, contentW);
+      y += 32;
+    });
 
     const typeLabel =
       item.productType === "phone"
@@ -822,56 +860,60 @@ export async function generateThermalReceipt80mmPdfBlob(
     const metaStr = [typeLabel, item.brand, item.model]
       .filter(Boolean)
       .join(" • ");
-    ctx.fillStyle = "#222222";
-    ctx.font = `500 16px ${fontFamily}`;
-    ctx.fillText(metaStr, width - padX, y + 16, contentW);
-    y += 22;
+    if (metaStr) {
+      ctx.direction = "rtl";
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#000000";
+      ctx.font = `700 20px ${fontFamily}`;
+      ctx.fillText(metaStr, width - padX, y + 18, contentW);
+      y += 28;
+    }
 
     if (item.imei) {
       ctx.direction = "ltr";
       ctx.textAlign = "right";
       ctx.fillStyle = "#000000";
-      ctx.font = `700 17px ${monoFont}`;
-      ctx.fillText(`IMEI: ${item.imei}`, width - padX, y + 16, contentW);
-      y += 24;
+      ctx.font = `800 21px ${monoFont}`;
+      ctx.fillText(`IMEI: ${item.imei}`, width - padX, y + 18, contentW);
+      y += 28;
     }
 
-    // Qty x Price (Right) & Line Total (Left)
+    // Quantity x Unit Price (Right) & Bold Line Total (Left)
     ctx.direction = "rtl";
     ctx.textAlign = "right";
-    ctx.fillStyle = "#111111";
-    ctx.font = `600 18px ${fontFamily}`;
+    ctx.fillStyle = "#000000";
+    ctx.font = `700 23px ${fontFamily}`;
     ctx.fillText(
-      `${item.quantity} × ${formatCurrency(item.unitPrice)}`,
+      `الكمية: ${item.quantity} × ${formatCurrency(item.unitPrice)}`,
       width - padX,
-      y + 18,
+      y + 22,
     );
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#000000";
-    ctx.font = `800 19px ${fontFamily}`;
+    ctx.font = `800 24px ${fontFamily}`;
     ctx.fillText(
       item.isGift ? "0 ج.م" : formatCurrency(item.lineTotal),
       padX,
-      y + 18,
+      y + 22,
     );
-    y += 26;
+    y += 34;
 
     if (item.discountAmount > 0 && !item.isGift) {
       ctx.direction = "rtl";
       ctx.textAlign = "right";
-      ctx.fillStyle = "#111111";
-      ctx.font = `600 16px ${fontFamily}`;
+      ctx.fillStyle = "#000000";
+      ctx.font = `700 20px ${fontFamily}`;
       ctx.fillText(
         `خصم الصنف: -${formatCurrency(item.discountAmount)}`,
         width - padX,
-        y + 16,
+        y + 18,
       );
-      y += 22;
+      y += 28;
     }
 
     if (idx < sale.items.length - 1) {
-      y += 6;
+      y += 8;
       drawDivider(true);
     } else {
       y += 10;
@@ -880,77 +922,88 @@ export async function generateThermalReceipt80mmPdfBlob(
 
   drawDivider(false, true);
 
-  // Totals Summary
+  // 7. Totals & Payment Summary (Large Bold)
   drawKeyVal("الإجمالي قبل الخصم:", formatCurrency(sale.totalAmount));
   if (sale.discountAmount > 0) {
     drawKeyVal("إجمالي الخصم:", `-${formatCurrency(sale.discountAmount)}`);
   }
 
-  // Net Total Highlight Box
-  drawRoundedRect(ctx, padX, y, contentW, 54, 10);
+  // Highlighted Final Net Total Box (Extra-Large Bold)
+  y += 4;
+  const netBoxH = 66;
+  drawRoundedRect(ctx, padX, y, contentW, netBoxH, 10);
   ctx.strokeStyle = "#000000";
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 3;
   ctx.stroke();
 
   ctx.direction = "rtl";
   ctx.textAlign = "right";
   ctx.fillStyle = "#000000";
-  ctx.font = `800 23px ${fontFamily}`;
-  ctx.fillText("الصافي المطلوب:", width - padX - 14, y + 36);
+  ctx.font = `900 26px ${fontFamily}`;
+  ctx.fillText("الصافي المطلوب:", width - padX - 14, y + 43);
 
   ctx.textAlign = "left";
-  ctx.font = `800 25px ${fontFamily}`;
-  ctx.fillText(formatCurrency(sale.finalAmount), padX + 14, y + 36);
-  y += 68;
+  ctx.font = `900 29px ${fontFamily}`;
+  ctx.fillText(formatCurrency(sale.finalAmount), padX + 14, y + 43);
+  y += netBoxH + 20;
 
-  drawKeyVal("إجمالي المدفوع:", formatCurrency(sale.paidAmount), { bold: true });
+  drawKeyVal("إجمالي المدفوع:", formatCurrency(sale.paidAmount));
 
   sale.payments.forEach((p, idx) => {
+    const methodLabel = PAYMENT_METHOD_LABELS[p.method] ?? p.method;
     const label =
       sale.payments.length > 1
-        ? `دفع ${idx + 1} (${PAYMENT_METHOD_LABELS[p.method] ?? p.method}):`
-        : `طريقة الدفع (${PAYMENT_METHOD_LABELS[p.method] ?? p.method}):`;
-    drawKeyVal(label, formatCurrency(p.amount));
+        ? `دفع ${idx + 1} (${methodLabel}):`
+        : `الدفع (${methodLabel}):`;
+    drawKeyVal(label, formatCurrency(p.amount), { fontSize: 21 });
   });
 
   if (sale.remainingAmount > 0) {
-    drawKeyVal("المتبقي للسداد:", formatCurrency(sale.remainingAmount), {
-      bold: true,
-    });
+    drawKeyVal("المتبقي للسداد:", formatCurrency(sale.remainingAmount));
   }
 
-  y += 8;
+  y += 10;
 
-  // Warranty Notice Box (High-contrast bordered for thermal print)
-  const warrantyH = 82;
+  // 8. Warranty Notice Box (Large Bold Bordered)
+  const warrantyH = 92;
   drawRoundedRect(ctx, padX, y, contentW, warrantyH, 10);
   ctx.strokeStyle = "#000000";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
   ctx.direction = "rtl";
   ctx.textAlign = "center";
   ctx.fillStyle = "#000000";
-  ctx.font = `800 19px ${fontFamily}`;
-  ctx.fillText("ضمان 30 يوم من الفرع ضد عيوب الصناعة", width / 2, y + 34, contentW - 16);
+  ctx.font = `800 22px ${fontFamily}`;
+  ctx.fillText(
+    "ضمان 30 يوم من الفرع ضد عيوب الصناعة",
+    width / 2,
+    y + 38,
+    contentW - 18,
+  );
 
-  ctx.font = `800 18px ${fontFamily}`;
-  ctx.fillText("غير شامل نزول نسبة البطارية", width / 2, y + 65, contentW - 16);
-  y += warrantyH + 22;
+  ctx.font = `800 21px ${fontFamily}`;
+  ctx.fillText(
+    "غير شامل نزول نسبة البطارية",
+    width / 2,
+    y + 72,
+    contentW - 18,
+  );
+  y += warrantyH + 26;
 
-  // Footer
+  // 9. Footer + Generous Bottom Cutter Feed Margin (~13mm so cutter never slices text)
   ctx.direction = "rtl";
   ctx.textAlign = "center";
   ctx.fillStyle = "#000000";
-  ctx.font = `700 19px ${fontFamily}`;
-  ctx.fillText("شكراً لتسوقكم من ELSORY STORE", width / 2, y + 18);
-  y += 30;
-  ctx.font = `500 15px ${fontFamily}`;
-  ctx.fillText("يرجى الاحتفاظ بالفاتورة لضمان حقك", width / 2, y + 16);
-  y += 42;
+  ctx.font = `800 22px ${fontFamily}`;
+  ctx.fillText("شكراً لتسوقكم من ELSORY STORE", width / 2, y + 20, contentW);
+  y += 34;
 
-  // Crop final canvas to exact drawn height (no blank paper wasted!)
-  const finalH = Math.min(height, Math.max(y, 500));
+  ctx.font = `700 18px ${fontFamily}`;
+  ctx.fillText("يرجى الاحتفاظ بالفاتورة لضمان حقك", width / 2, y + 18, contentW);
+  y += 96; // Safe bottom cutter feed margin
+
+  const finalH = Math.min(maxScratchHeight, Math.max(y, 600));
   const croppedCanvas = document.createElement("canvas");
   croppedCanvas.width = width;
   croppedCanvas.height = finalH;
