@@ -317,11 +317,15 @@ export interface PaginatedReturnsResponse {
   data: StoreReturnRecord[];
 }
 
+export type ReturnItemCondition = "salable" | "damaged";
+
 export interface CreateReturnPayload {
   invoiceNumber: string;
   items: Array<{
     saleItem: string;
     quantity: number;
+    condition: ReturnItemCondition;
+    returnTo?: StockLocation;
     reason?: string;
   }>;
 }

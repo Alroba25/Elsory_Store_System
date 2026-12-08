@@ -1080,6 +1080,9 @@ export async function createReturnRequest(
 ): Promise<{ message: string; returnRecord: StoreReturnRecord }> {
   const data = await apiRequest<JsonRecord>("/return", {
     method: "POST",
+    headers: {
+      "Idempotency-Key": generateIdempotencyKey("ret"),
+    },
     body: JSON.stringify(payload),
   });
   if (!isRecord(data.data)) {

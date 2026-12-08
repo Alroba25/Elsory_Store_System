@@ -59,9 +59,11 @@ import {
   recordShiftMovement,
   type CashMovementType,
   type PaymentMethod,
+  type ReturnItemCondition,
   type SaleSellerOption,
   type ShiftReconciliation,
   type ShiftSummaryData,
+  type StockLocation,
   type StoreProductItem,
   type StoreReturnRecord,
   type StoreSaleRecord,
@@ -82,6 +84,8 @@ interface PosCartItem {
 interface SelectedReturnLine {
   selected: boolean;
   quantity: number;
+  condition: ReturnItemCondition;
+  returnTo: StockLocation;
   reason: string;
 }
 
@@ -650,6 +654,8 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
           initialLines[item.id] = {
             selected: false,
             quantity: 1,
+            condition: "salable",
+            returnTo: "store",
             reason: "",
           };
         }
@@ -778,9 +784,14 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
       .filter((item) => returnLines[item.id]?.selected)
       .map((item) => {
         const line = returnLines[item.id];
+        const condition: ReturnItemCondition = line.condition ?? "salable";
+        const returnTo: StockLocation | undefined =
+          condition === "salable" ? (line.returnTo ?? "store") : undefined;
         return {
           saleItem: item.id,
           quantity: item.productType === "phone" ? 1 : line.quantity,
+          condition,
+          returnTo,
           reason: line.reason.trim() || undefined,
           maxQuantity: item.quantity,
           productName: item.productName,
@@ -809,11 +820,15 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
     try {
       const { message } = await createReturnRequest({
         invoiceNumber: returnTargetSale.invoiceNumber,
-        items: selectedItems.map(({ saleItem, quantity, reason }) => ({
-          saleItem,
-          quantity,
-          reason,
-        })),
+        items: selectedItems.map(
+          ({ saleItem, quantity, condition, returnTo, reason }) => ({
+            saleItem,
+            quantity,
+            condition,
+            ...(returnTo ? { returnTo } : {}),
+            reason,
+          }),
+        ),
       });
       toast.success(message);
       setReturnTargetSale(null);
@@ -1985,9 +2000,13 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
 
                   <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                     {returnTargetSale.items.map((item) => {
-                      const lineState = returnLines[item.id] ?? {
+                      const lineState: SelectedReturnLine = returnLines[
+                        item.id
+                      ] ?? {
                         selected: false,
                         quantity: 1,
+                        condition: "salable",
+                        returnTo: "store",
                         reason: "",
                       };
 
@@ -2029,38 +2048,107 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
                           </label>
 
                           {lineState.selected ? (
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-border/60">
-                              <div>
-                                <label className="block text-[11px] text-muted mb-1">
-                                  الكمية المرتجعة
-                                </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={
-                                    item.productType === "phone"
-                                      ? 1
-                                      : item.quantity
-                                  }
-                                  disabled={item.productType === "phone"}
-                                  value={
-                                    item.productType === "phone"
-                                      ? 1
-                                      : lineState.quantity
-                                  }
-                                  onChange={(e) =>
-                                    setReturnLines((prev) => ({
-                                      ...prev,
-                                      [item.id]: {
-                                        ...lineState,
-                                        quantity: Number(e.target.value),
-                                      },
-                                    }))
-                                  }
-                                  className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground"
-                                />
+                            <div className="space-y-2.5 pt-2 border-t border-border/60">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div>
+                                  <label className="block text-[11px] text-muted mb-1">
+                                    الكمية المرتجعة
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={
+                                      item.productType === "phone"
+                                        ? 1
+                                        : item.quantity
+                                    }
+                                    disabled={item.productType === "phone"}
+                                    value={
+                                      item.productType === "phone"
+                                        ? 1
+                                        : lineState.quantity
+                                    }
+                                    onChange={(e) =>
+                                      setReturnLines((prev) => ({
+                                        ...prev,
+                                        [item.id]: {
+                                          ...lineState,
+                                          quantity: Number(e.target.value),
+                                        },
+                                      }))
+                                    }
+                                    className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-foreground mb-1">
+                                    حالة الصنف *
+                                  </label>
+                                  <select
+                                    value={lineState.condition ?? "salable"}
+                                    onChange={(e) => {
+                                      const nextCond = e.target
+                                        .value as ReturnItemCondition;
+                                      setReturnLines((prev) => ({
+                                        ...prev,
+                                        [item.id]: {
+                                          ...lineState,
+                                          condition: nextCond,
+                                          returnTo:
+                                            nextCond === "salable"
+                                              ? (lineState.returnTo ?? "store")
+                                              : "store",
+                                        },
+                                      }));
+                                    }}
+                                    className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-foreground"
+                                  >
+                                    <option value="salable">
+                                      سليم (صالح للبيع)
+                                    </option>
+                                    <option value="damaged">
+                                      تالف / معيب
+                                    </option>
+                                  </select>
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-foreground mb-1">
+                                    وجهة الإرجاع
+                                  </label>
+                                  {(lineState.condition ?? "salable") ===
+                                  "salable" ? (
+                                    <select
+                                      value={lineState.returnTo ?? "store"}
+                                      onChange={(e) =>
+                                        setReturnLines((prev) => ({
+                                          ...prev,
+                                          [item.id]: {
+                                            ...lineState,
+                                            returnTo: e.target
+                                              .value as StockLocation,
+                                          },
+                                        }))
+                                      }
+                                      className="h-9 w-full rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-foreground"
+                                    >
+                                      <option value="store">
+                                        المحل (Store)
+                                      </option>
+                                      <option value="warehouse">
+                                        المخزن (Warehouse)
+                                      </option>
+                                    </select>
+                                  ) : (
+                                    <div className="flex h-9 items-center rounded-lg border border-danger/30 bg-danger/10 px-2.5 text-[11px] font-bold text-danger">
+                                      يُحفظ كـ تالف (Damaged)
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                              <div className="sm:col-span-2">
+
+                              <div>
                                 <label className="block text-[11px] text-muted mb-1">
                                   سبب الإرجاع (اختياري)
                                 </label>
