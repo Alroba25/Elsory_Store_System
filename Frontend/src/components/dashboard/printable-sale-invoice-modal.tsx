@@ -743,20 +743,13 @@ export async function generateThermalReceipt80mmPdfBlob(
   y += 6;
   drawDivider(false, true);
 
-  // 3. Invoice Title & Number (Large Bold)
+  // 3. Invoice Title (Invoice Number intentionally hidden on printed receipt)
   ctx.direction = "rtl";
   ctx.textAlign = "center";
   ctx.fillStyle = "#000000";
   ctx.font = `800 26px ${fontFamily}`;
   ctx.fillText("فاتورة مبيعات", width / 2, y + 22);
-  y += 36;
-
-  ctx.direction = "ltr";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#000000";
-  ctx.font = `800 24px ${monoFont}`;
-  ctx.fillText(sale.invoiceNumber, width / 2, y + 20, contentW);
-  y += 36;
+  y += 38;
 
   drawDivider(true);
 
@@ -1022,8 +1015,405 @@ export async function generateThermalReceipt80mmPdfBlob(
   ]);
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Builds a crisp, browser-native vector HTML document sized strictly to 66mm printable width
+ * inside an 80mm thermal roll (`@page { size: 80mm auto; margin: 0 }`).
+ * - Pure vector Arabic shaping (zero JPEG/canvas blur or thermal dithering artifacts)
+ * - 66mm centered container prevents any right-side or left-side clipping on 72mm print heads
+ * - Intentionally omits `sale.invoiceNumber` from physical print output only
+ */
+export function buildThermalReceipt80mmPrintHtml(sale: StoreSaleRecord): string {
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "";
+  const logoSrc = origin ? `${origin}/images/elsory-logo.png` : "/images/elsory-logo.png";
+
+  const paymentStatusText =
+    PAYMENT_STATUS_LABELS[sale.paymentStatus] ?? sale.paymentStatus;
+
+  const metaRows: Array<{ label: string; value: string; ltr?: boolean }> = [
+    { label: "التاريخ:", value: formatInvoiceDate(sale.saleDate) },
+    { label: "الكاشير:", value: sale.cashierName?.trim() || "—" },
+    { label: "العميل:", value: sale.customerName?.trim() || "عميل نقدي" },
+  ];
+
+  if (sale.customerPhone?.trim()) {
+    metaRows.push({
+      label: "الهاتف:",
+      value: sale.customerPhone.trim(),
+      ltr: true,
+    });
+  }
+  if (sale.phoneSellerName?.trim()) {
+    metaRows.push({
+      label: "بائع الهواتف:",
+      value: sale.phoneSellerName.trim(),
+    });
+  }
+  if (sale.maintenanceSellerName?.trim()) {
+    metaRows.push({
+      label: "بائع الصيانة:",
+      value: sale.maintenanceSellerName.trim(),
+    });
+  }
+  metaRows.push({ label: "حالة السداد:", value: paymentStatusText });
+
+  const metaHtml = metaRows
+    .map(
+      (row) => `
+      <div class="kv-row">
+        <span class="kv-label">${escapeHtml(row.label)}</span>
+        <span class="kv-val${row.ltr ? " ltr mono" : ""}">${escapeHtml(row.value)}</span>
+      </div>`,
+    )
+    .join("");
+
+  const itemsHtml = sale.items
+    .map((item, idx) => {
+      const title = item.isGift
+        ? `${item.productName} (هدية)`
+        : item.productName;
+      const typeLabel =
+        item.productType === "phone"
+          ? "هاتف"
+          : item.productType === "maintenance"
+            ? "صيانة"
+            : "إكسسوار";
+      const metaStr = [typeLabel, item.brand, item.model]
+        .filter(Boolean)
+        .join(" • ");
+      const lineTotalStr = item.isGift
+        ? "0 ج.م"
+        : formatCurrency(item.lineTotal);
+
+      return `
+      <div class="item-block${idx < sale.items.length - 1 ? " item-sep" : ""}">
+        <div class="item-name">${escapeHtml(title)}</div>
+        ${metaStr ? `<div class="item-meta">${escapeHtml(metaStr)}</div>` : ""}
+        ${item.imei ? `<div class="item-imei ltr mono">IMEI: ${escapeHtml(item.imei)}</div>` : ""}
+        <div class="kv-row item-price-row">
+          <span class="item-qty">الكمية: ${item.quantity} × ${escapeHtml(formatCurrency(item.unitPrice))}</span>
+          <span class="item-total">${escapeHtml(lineTotalStr)}</span>
+        </div>
+        ${
+          item.discountAmount > 0 && !item.isGift
+            ? `<div class="item-discount">خصم الصنف: -${escapeHtml(formatCurrency(item.discountAmount))}</div>`
+            : ""
+        }
+      </div>`;
+    })
+    .join("");
+
+  const paymentsHtml = sale.payments
+    .map((p, idx) => {
+      const methodLabel = PAYMENT_METHOD_LABELS[p.method] ?? p.method;
+      const label =
+        sale.payments.length > 1
+          ? `دفع ${idx + 1} (${methodLabel}):`
+          : `طريقة الدفع (${methodLabel}):`;
+      return `
+      <div class="kv-row">
+        <span class="kv-label">${escapeHtml(label)}</span>
+        <span class="kv-val">${escapeHtml(formatCurrency(p.amount))}</span>
+      </div>`;
+    })
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>ELSORY STORE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page {
+      size: 80mm auto;
+      margin: 0;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 80mm;
+      background: #ffffff;
+      color: #000000;
+      direction: rtl;
+      font-family: 'IBM Plex Sans Arabic', 'Tahoma', 'Arial', sans-serif;
+      font-size: 10.5pt;
+      line-height: 1.45;
+      font-weight: 600;
+    }
+    .receipt {
+      width: 66mm;
+      max-width: 66mm;
+      margin: 0 auto;
+      padding: 3mm 0.5mm 14mm 0.5mm;
+      overflow: hidden;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 3mm;
+    }
+    .logo {
+      display: block;
+      margin: 0 auto 2mm auto;
+      max-width: 24mm;
+      max-height: 15mm;
+      object-fit: contain;
+    }
+    .store-name {
+      font-size: 13.5pt;
+      font-weight: 700;
+      color: #000000;
+      margin: 0 0 1mm 0;
+      line-height: 1.25;
+    }
+    .store-sub {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #000000;
+      margin: 0;
+    }
+    .divider-solid {
+      border: 0;
+      border-top: 2px solid #000000;
+      margin: 2.5mm 0;
+    }
+    .divider-dashed {
+      border: 0;
+      border-top: 1.5px dashed #000000;
+      margin: 2.5mm 0;
+    }
+    .doc-title {
+      text-align: center;
+      font-size: 12pt;
+      font-weight: 700;
+      margin: 1mm 0 2mm 0;
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 1mm 2mm;
+      margin-bottom: 1.5mm;
+      width: 100%;
+    }
+    .kv-label {
+      font-size: 9.8pt;
+      font-weight: 700;
+      color: #000000;
+      flex-shrink: 0;
+    }
+    .kv-val {
+      font-size: 10pt;
+      font-weight: 700;
+      color: #000000;
+      text-align: left;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    .ltr {
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+    .mono {
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-weight: 700;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5pt;
+      font-weight: 700;
+      margin: 1mm 0;
+    }
+    .item-block {
+      padding: 2mm 0;
+    }
+    .item-sep {
+      border-bottom: 1.5px dashed #000000;
+    }
+    .item-name {
+      font-size: 11.2pt;
+      font-weight: 700;
+      color: #000000;
+      word-break: break-word;
+      margin-bottom: 0.8mm;
+    }
+    .item-meta {
+      font-size: 9pt;
+      font-weight: 600;
+      color: #000000;
+      margin-bottom: 0.8mm;
+    }
+    .item-imei {
+      font-size: 9.2pt;
+      font-weight: 700;
+      text-align: right;
+      margin-bottom: 1mm;
+    }
+    .item-price-row {
+      margin-bottom: 0;
+    }
+    .item-qty {
+      font-size: 9.8pt;
+      font-weight: 700;
+    }
+    .item-total {
+      font-size: 10.5pt;
+      font-weight: 700;
+    }
+    .item-discount {
+      font-size: 9pt;
+      font-weight: 700;
+      margin-top: 0.8mm;
+    }
+    .net-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 2px solid #000000;
+      border-radius: 2mm;
+      padding: 2.2mm 2.5mm;
+      margin: 2.5mm 0;
+    }
+    .net-label {
+      font-size: 11.5pt;
+      font-weight: 700;
+    }
+    .net-val {
+      font-size: 13pt;
+      font-weight: 700;
+    }
+    .warranty-box {
+      border: 2px solid #000000;
+      border-radius: 2mm;
+      padding: 2.5mm 2mm;
+      margin: 3mm 0 2.5mm 0;
+      text-align: center;
+    }
+    .warranty-line-1 {
+      font-size: 9.8pt;
+      font-weight: 700;
+      margin: 0 0 1mm 0;
+    }
+    .warranty-line-2 {
+      font-size: 9.5pt;
+      font-weight: 700;
+      margin: 0;
+    }
+    .footer {
+      text-align: center;
+      margin-top: 2mm;
+    }
+    .footer-thanks {
+      font-size: 10pt;
+      font-weight: 700;
+      margin: 0 0 1mm 0;
+    }
+    .footer-note {
+      font-size: 8.5pt;
+      font-weight: 600;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt">
+    <div class="header">
+      <img src="${escapeHtml(logoSrc)}" alt="ELSORY STORE" class="logo" />
+      <div class="store-name">ELSORY STORE | السوري ستور</div>
+      <div class="store-sub">للهواتف الذكية ومنتجات Apple والإكسسوارات</div>
+    </div>
+
+    <hr class="divider-solid" />
+    <div class="doc-title">فاتورة مبيعات</div>
+    <hr class="divider-dashed" />
+
+    <div class="meta-section">
+      ${metaHtml}
+    </div>
+
+    <hr class="divider-solid" />
+    <div class="section-head">
+      <span>الأصناف (${sale.items.length})</span>
+      <span>الإجمالي</span>
+    </div>
+    <hr class="divider-dashed" />
+
+    <div class="items-section">
+      ${itemsHtml}
+    </div>
+
+    <hr class="divider-solid" />
+
+    <div class="totals-section">
+      <div class="kv-row">
+        <span class="kv-label">الإجمالي قبل الخصم:</span>
+        <span class="kv-val">${escapeHtml(formatCurrency(sale.totalAmount))}</span>
+      </div>
+      ${
+        sale.discountAmount > 0
+          ? `<div class="kv-row">
+              <span class="kv-label">إجمالي الخصم:</span>
+              <span class="kv-val">-${escapeHtml(formatCurrency(sale.discountAmount))}</span>
+            </div>`
+          : ""
+      }
+
+      <div class="net-box">
+        <span class="net-label">الصافي المطلوب:</span>
+        <span class="net-val">${escapeHtml(formatCurrency(sale.finalAmount))}</span>
+      </div>
+
+      <div class="kv-row">
+        <span class="kv-label">إجمالي المدفوع:</span>
+        <span class="kv-val">${escapeHtml(formatCurrency(sale.paidAmount))}</span>
+      </div>
+
+      ${paymentsHtml}
+
+      ${
+        sale.remainingAmount > 0
+          ? `<div class="kv-row">
+              <span class="kv-label">المتبقي للسداد:</span>
+              <span class="kv-val">${escapeHtml(formatCurrency(sale.remainingAmount))}</span>
+            </div>`
+          : ""
+      }
+    </div>
+
+    <div class="warranty-box">
+      <p class="warranty-line-1">ضمان 30 يوم من الفرع ضد عيوب الصناعة</p>
+      <p class="warranty-line-2">غير شامل نزول نسبة البطارية</p>
+    </div>
+
+    <div class="footer">
+      <p class="footer-thanks">شكراً لتسوقكم من ELSORY STORE</p>
+      <p class="footer-note">يرجى الاحتفاظ بالفاتورة لضمان حقك</p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 export function printSaleInvoicePdf(sale: StoreSaleRecord): void {
-  // Handled by PrintableSaleInvoiceModal which generates and prints the native PDF
+  // Handled by PrintableSaleInvoiceModal which prints crisp vector HTML for 80mm thermal printers
   void sale;
 }
 
@@ -1037,8 +1427,10 @@ export function PrintableSaleInvoiceModal({
   onClose,
 }: PrintableSaleInvoiceModalProps) {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-  const pdfIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const printIframeRef = useRef<HTMLIFrameElement | null>(null);
   const hasAutoPrintedRef = useRef<boolean>(false);
+
+  const printHtml = sale ? buildThermalReceipt80mmPrintHtml(sale) : "";
 
   useEffect(() => {
     if (!sale) return;
@@ -1064,10 +1456,23 @@ export function PrintableSaleInvoiceModal({
 
   if (!sale) return null;
 
-  const handleTriggerPdfPrint = () => {
+  const handleTriggerThermalPrint = async () => {
+    const win = printIframeRef.current?.contentWindow;
+    if (!win) {
+      if (pdfUrl) {
+        window.open(pdfUrl, "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
     try {
-      pdfIframeRef.current?.contentWindow?.focus();
-      pdfIframeRef.current?.contentWindow?.print();
+      if (win.document.fonts && "ready" in win.document.fonts) {
+        await Promise.race([
+          win.document.fonts.ready,
+          new Promise((resolve) => setTimeout(resolve, 800)),
+        ]);
+      }
+      win.focus();
+      win.print();
     } catch {
       if (pdfUrl) {
         window.open(pdfUrl, "_blank", "noopener,noreferrer");
@@ -1113,9 +1518,8 @@ export function PrintableSaleInvoiceModal({
 
             <button
               type="button"
-              onClick={handleTriggerPdfPrint}
-              disabled={!pdfUrl}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2563EB] px-4 text-xs font-bold text-white shadow-xs transition-opacity hover:opacity-95 disabled:opacity-50"
+              onClick={() => void handleTriggerThermalPrint()}
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2563EB] px-4 text-xs font-bold text-white shadow-xs transition-opacity hover:opacity-95"
             >
               <Printer className="h-4 w-4" />
               <span>طباعة الفاتورة (80mm)</span>
@@ -1131,29 +1535,22 @@ export function PrintableSaleInvoiceModal({
           </div>
         </div>
 
-        {/* Hidden Native PDF Iframe for Header-Free Printing */}
-        {pdfUrl ? (
-          <iframe
-            ref={pdfIframeRef}
-            src={pdfUrl}
-            title={`Invoice PDF ${sale.invoiceNumber}`}
-            onLoad={() => {
-              if (!hasAutoPrintedRef.current) {
-                hasAutoPrintedRef.current = true;
-                setTimeout(() => {
-                  try {
-                    pdfIframeRef.current?.contentWindow?.focus();
-                    pdfIframeRef.current?.contentWindow?.print();
-                  } catch {
-                    // Ignore
-                  }
-                }, 300);
-              }
-            }}
-            className="fixed right-0 bottom-0 h-0 w-0 border-0 opacity-0 pointer-events-none"
-            aria-hidden="true"
-          />
-        ) : null}
+        {/* Hidden Browser-Native Vector HTML Iframe for Razor-Sharp 80mm Thermal Printing */}
+        <iframe
+          ref={printIframeRef}
+          srcDoc={printHtml}
+          title={`Thermal Receipt ${sale.invoiceNumber}`}
+          onLoad={() => {
+            if (!hasAutoPrintedRef.current) {
+              hasAutoPrintedRef.current = true;
+              setTimeout(() => {
+                void handleTriggerThermalPrint();
+              }, 350);
+            }
+          }}
+          className="fixed right-0 bottom-0 h-0 w-0 border-0 opacity-0 pointer-events-none"
+          aria-hidden="true"
+        />
 
         {/* Printable Invoice Preview Card (Matches Brand Identity) */}
         <div className="max-h-[80vh] overflow-y-auto p-6 sm:p-8 space-y-6 bg-background">
