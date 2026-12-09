@@ -134,14 +134,19 @@ export function encodeCode128Bars(rawValue: string): {
   const clean = rawValue.trim();
   const codes: number[] = [];
 
-  const isEvenDigits =
-    /^\d+$/.test(clean) && clean.length >= 4 && clean.length % 2 === 0;
+  const isAllDigits = /^\d+$/.test(clean) && clean.length >= 4;
 
-  if (isEvenDigits) {
-    codes.push(105); // START C
-    for (let i = 0; i < clean.length; i += 2) {
+  if (isAllDigits) {
+    codes.push(105); // START C (2 digits per 11-module symbol -> ~40% thicker bars)
+    const evenLength = clean.length - (clean.length % 2);
+    for (let i = 0; i < evenLength; i += 2) {
       const pairVal = Number(clean.slice(i, i + 2));
       codes.push(pairVal);
+    }
+    if (clean.length % 2 === 1) {
+      codes.push(100); // CODE B switch for final single odd digit
+      const lastCharCode = clean.charCodeAt(clean.length - 1);
+      codes.push(lastCharCode - 32);
     }
   } else {
     codes.push(104); // START B
