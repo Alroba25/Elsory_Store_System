@@ -1,5 +1,5 @@
 const Product = require("../models/products.model");
-const Purchase = require("../models/purchases.model");
+const Purchase = require("../models/purchase.model");
 const Supplier = require("../models/supplier.model");
 const Sale = require("../models/sales.model");
 
