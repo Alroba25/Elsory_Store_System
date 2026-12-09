@@ -1,9 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  compress: true,
+  poweredByHeader: false,
   experimental: {
     agentFeedback: true,
+    optimizePackageImports: ["lucide-react"],
   },
   cacheComponents: true,
   partialPrefetching: true,

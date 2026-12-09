@@ -103,27 +103,42 @@ export function ElsoryLogoFill({
   );
 }
 
+const SPLASH_SESSION_KEY = "elsory_splash_shown";
+
 /**
- * Full-screen branded splash loader that plays once on initial app mount,
+ * Full-screen branded splash loader that plays once per browser session on initial mount,
  * smoothly filling the black ELSORY "S" logo from 0% to 100% before fading out.
  */
 export function ElsorySplashLoader() {
   const [visible, setVisible] = useState<boolean>(true);
   const [fadingOut, setFadingOut] = useState<boolean>(false);
-  const [progress, setProgress] = useState<number>(8);
+  const [progress, setProgress] = useState<number>(12);
 
   useEffect(() => {
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (prefersReduced) {
-      const quickTimer = window.setTimeout(() => setVisible(false), 120);
+    let alreadyShown = false;
+    try {
+      alreadyShown = window.sessionStorage.getItem(SPLASH_SESSION_KEY) === "1";
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (prefersReduced || alreadyShown) {
+      const quickTimer = window.setTimeout(() => setVisible(false), 0);
       return () => window.clearTimeout(quickTimer);
     }
 
+    try {
+      window.sessionStorage.setItem(SPLASH_SESSION_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+
     const startTime = performance.now();
-    const duration = 1250; // smooth 1.25s liquid fill
+    const duration = 650; // snappy 0.65s liquid fill
     let frameId = 0;
     let hideTimer = 0;
 
@@ -140,7 +155,7 @@ export function ElsorySplashLoader() {
         setFadingOut(true);
         hideTimer = window.setTimeout(() => {
           setVisible(false);
-        }, 380);
+        }, 250);
       }
     };
 

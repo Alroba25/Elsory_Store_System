@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Edit3,
@@ -407,13 +407,17 @@ export function OwnerProductsSection({
     void init();
   }, [loadProducts]);
 
-  const visibleProducts = showInactiveProducts
-    ? products
-    : productLocationFilter === "store"
-      ? products.filter((p) => p.storeQuantity > 0)
-      : productLocationFilter === "warehouse"
-        ? products.filter((p) => p.warehouseQuantity > 0)
-        : products;
+  const visibleProducts = useMemo(
+    () =>
+      showInactiveProducts
+        ? products
+        : productLocationFilter === "store"
+          ? products.filter((p) => p.storeQuantity > 0)
+          : productLocationFilter === "warehouse"
+            ? products.filter((p) => p.warehouseQuantity > 0)
+            : products,
+    [products, showInactiveProducts, productLocationFilter],
+  );
 
   return (
     <>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Calendar,
@@ -138,11 +138,15 @@ export function OwnerSalesSection() {
     }
   };
 
-  const filteredSales = filterBySelectedDay(
-    sales,
-    (s) => s.saleDate,
-    salesDayMode,
-    salesCustomDate,
+  const filteredSales = useMemo(
+    () =>
+      filterBySelectedDay(
+        sales,
+        (s) => s.saleDate,
+        salesDayMode,
+        salesCustomDate,
+      ),
+    [sales, salesDayMode, salesCustomDate],
   );
 
   return (

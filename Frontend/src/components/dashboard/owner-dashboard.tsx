@@ -1,23 +1,83 @@
 "use client";
 
 import { useState } from "react";
-import { Award, CheckCircle2, ShieldCheck } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Award, CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import type { AuthUser } from "@/src/components/providers/auth-provider";
 import { ROLE_CONFIGURATIONS } from "@/src/components/dashboard/dashboard-config";
 import { DashboardLayout } from "@/src/components/dashboard/dashboard-layout";
-import { OwnerAnalyticsWorkspace } from "@/src/components/dashboard/owner-analytics-workspace";
-import {
-  OwnerWarehouseWorkspace,
-  type WarehouseSectionId,
-} from "@/src/components/dashboard/owner-warehouse-workspace";
-import { OwnerEmployeesSection } from "@/src/components/dashboard/owner/owner-employees-section";
+import type { WarehouseSectionId } from "@/src/components/dashboard/owner-warehouse-workspace";
 import { OwnerOverviewSection } from "@/src/components/dashboard/owner/owner-overview-section";
-import { OwnerProductsSection } from "@/src/components/dashboard/owner/owner-products-section";
-import { OwnerPurchasesSection } from "@/src/components/dashboard/owner/owner-purchases-section";
-import { OwnerReturnsSection } from "@/src/components/dashboard/owner/owner-returns-section";
-import { OwnerSalesSection } from "@/src/components/dashboard/owner/owner-sales-section";
-import { OwnerShiftsSection } from "@/src/components/dashboard/owner/owner-shifts-section";
-import { OwnerSuppliersSection } from "@/src/components/dashboard/owner/owner-suppliers-section";
+
+const SectionChunkFallback = () => (
+  <div className="flex min-h-[220px] items-center justify-center rounded-2xl border border-border bg-surface">
+    <Loader2 className="h-6 w-6 animate-spin text-[#2563EB]" />
+  </div>
+);
+
+const OwnerSalesSection = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner/owner-sales-section").then(
+      (m) => m.OwnerSalesSection,
+    ),
+  { loading: SectionChunkFallback },
+);
+const OwnerProductsSection = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner/owner-products-section").then(
+      (m) => m.OwnerProductsSection,
+    ),
+  { loading: SectionChunkFallback },
+);
+const OwnerSuppliersSection = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner/owner-suppliers-section").then(
+      (m) => m.OwnerSuppliersSection,
+    ),
+  { loading: SectionChunkFallback },
+);
+const OwnerPurchasesSection = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner/owner-purchases-section").then(
+      (m) => m.OwnerPurchasesSection,
+    ),
+  { loading: SectionChunkFallback },
+);
+const OwnerReturnsSection = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner/owner-returns-section").then(
+      (m) => m.OwnerReturnsSection,
+    ),
+  { loading: SectionChunkFallback },
+);
+const OwnerShiftsSection = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner/owner-shifts-section").then(
+      (m) => m.OwnerShiftsSection,
+    ),
+  { loading: SectionChunkFallback },
+);
+const OwnerEmployeesSection = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner/owner-employees-section").then(
+      (m) => m.OwnerEmployeesSection,
+    ),
+  { loading: SectionChunkFallback },
+);
+const OwnerAnalyticsWorkspace = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner-analytics-workspace").then(
+      (m) => m.OwnerAnalyticsWorkspace,
+    ),
+  { loading: SectionChunkFallback },
+);
+const OwnerWarehouseWorkspace = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner-warehouse-workspace").then(
+      (m) => m.OwnerWarehouseWorkspace,
+    ),
+  { loading: SectionChunkFallback },
+);
 
 interface OwnerDashboardProps {
   user: AuthUser;

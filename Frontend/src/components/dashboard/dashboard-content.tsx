@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,13 +8,76 @@ import { ArrowLeft, Loader2, LogOut, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/src/components/providers/auth-provider";
 import { ThemeToggle } from "@/src/components/auth/theme-toggle";
 import { isSupportedRole } from "@/src/components/dashboard/dashboard-config";
-import { CashierDashboard } from "@/src/components/dashboard/cashier-dashboard";
-import { CategoryAccessoriesDashboard } from "@/src/components/dashboard/category-accessories-dashboard";
-import { GeneralDashboard } from "@/src/components/dashboard/general-dashboard";
-import { MaintenanceDashboard } from "@/src/components/dashboard/maintenance-dashboard";
-import { OwnerDashboard } from "@/src/components/dashboard/owner-dashboard";
-import { PhoneDashboard } from "@/src/components/dashboard/phone-dashboard";
-import { PurchasingManagerDashboard } from "@/src/components/dashboard/purchasing-manager-dashboard";
+
+function DashboardChunkFallback() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background text-foreground p-6">
+      <Loader2
+        className="h-7 w-7 animate-spin text-[#2563EB]"
+        aria-hidden="true"
+      />
+      <p className="text-sm font-medium text-muted">
+        جاري تحميل لوحة التحكم...
+      </p>
+    </div>
+  );
+}
+
+const CashierDashboard = dynamic(
+  () =>
+    import("@/src/components/dashboard/cashier-dashboard").then(
+      (mod) => mod.CashierDashboard,
+    ),
+  { loading: () => <DashboardChunkFallback /> },
+);
+
+const CategoryAccessoriesDashboard = dynamic(
+  () =>
+    import("@/src/components/dashboard/category-accessories-dashboard").then(
+      (mod) => mod.CategoryAccessoriesDashboard,
+    ),
+  { loading: () => <DashboardChunkFallback /> },
+);
+
+const GeneralDashboard = dynamic(
+  () =>
+    import("@/src/components/dashboard/general-dashboard").then(
+      (mod) => mod.GeneralDashboard,
+    ),
+  { loading: () => <DashboardChunkFallback /> },
+);
+
+const MaintenanceDashboard = dynamic(
+  () =>
+    import("@/src/components/dashboard/maintenance-dashboard").then(
+      (mod) => mod.MaintenanceDashboard,
+    ),
+  { loading: () => <DashboardChunkFallback /> },
+);
+
+const OwnerDashboard = dynamic(
+  () =>
+    import("@/src/components/dashboard/owner-dashboard").then(
+      (mod) => mod.OwnerDashboard,
+    ),
+  { loading: () => <DashboardChunkFallback /> },
+);
+
+const PhoneDashboard = dynamic(
+  () =>
+    import("@/src/components/dashboard/phone-dashboard").then(
+      (mod) => mod.PhoneDashboard,
+    ),
+  { loading: () => <DashboardChunkFallback /> },
+);
+
+const PurchasingManagerDashboard = dynamic(
+  () =>
+    import("@/src/components/dashboard/purchasing-manager-dashboard").then(
+      (mod) => mod.PurchasingManagerDashboard,
+    ),
+  { loading: () => <DashboardChunkFallback /> },
+);
 
 export function DashboardContent() {
   const { user, isLoading, logout, clearUser } = useAuth();

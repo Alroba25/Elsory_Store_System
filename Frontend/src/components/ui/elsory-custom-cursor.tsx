@@ -41,30 +41,14 @@ export function ElsoryCustomCursor() {
     }));
 
     let rafId = 0;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      target.x = e.clientX;
-      target.y = e.clientY;
-      setIsVisible(true);
-
-      const el = e.target as HTMLElement | null;
-      const interactive = Boolean(
-        el?.closest(
-          'a, button, [role="button"], input, select, textarea, label, [data-cursor="pointer"]',
-        ),
-      );
-      setIsInteractive(interactive);
-    };
-
-    const handleMouseLeave = () => setIsVisible(false);
-    const handleMouseEnter = () => setIsVisible(true);
-    const handleMouseDown = () => setIsPressed(true);
-    const handleMouseUp = () => setIsPressed(false);
+    let isAnimating = false;
+    let lastVisible = false;
+    let lastInteractive = false;
 
     const animate = () => {
       // Smooth spring follow for outer rotating text ring
-      ringPos.x += (target.x - ringPos.x) * 0.18;
-      ringPos.y += (target.y - ringPos.y) * 0.18;
+      ringPos.x += (target.x - ringPos.x) * 0.2;
+      ringPos.y += (target.y - ringPos.y) * 0.2;
 
       if (ringRef.current) {
         ringRef.current.style.transform = `translate3d(${ringPos.x}px, ${ringPos.y}px, 0)`;
@@ -74,12 +58,18 @@ export function ElsoryCustomCursor() {
         headDotRef.current.style.transform = `translate3d(${target.x}px, ${target.y}px, 0)`;
       }
 
+      let maxDelta =
+        Math.abs(target.x - ringPos.x) + Math.abs(target.y - ringPos.y);
+
       // Chained trailing dots (each follows the previous one)
       for (let i = 0; i < TRAIL_COUNT; i += 1) {
         const leader = i === 0 ? target : trail[i - 1];
-        const ease = 0.34 - i * 0.03;
-        trail[i].x += (leader.x - trail[i].x) * ease;
-        trail[i].y += (leader.y - trail[i].y) * ease;
+        const ease = 0.36 - i * 0.03;
+        const dx = leader.x - trail[i].x;
+        const dy = leader.y - trail[i].y;
+        trail[i].x += dx * ease;
+        trail[i].y += dy * ease;
+        maxDelta = Math.max(maxDelta, Math.abs(dx) + Math.abs(dy));
 
         const node = trailRefs.current[i];
         if (node) {
@@ -87,15 +77,63 @@ export function ElsoryCustomCursor() {
         }
       }
 
-      rafId = window.requestAnimationFrame(animate);
+      // Auto-pause rAF when settled so idle CPU usage drops to 0%
+      if (maxDelta > 0.35) {
+        rafId = window.requestAnimationFrame(animate);
+      } else {
+        isAnimating = false;
+      }
     };
+
+    const ensureAnimating = () => {
+      if (!isAnimating) {
+        isAnimating = true;
+        rafId = window.requestAnimationFrame(animate);
+      }
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      target.x = e.clientX;
+      target.y = e.clientY;
+      if (!lastVisible) {
+        lastVisible = true;
+        setIsVisible(true);
+      }
+
+      const el = e.target as HTMLElement | null;
+      const interactive = Boolean(
+        el?.closest(
+          'a, button, [role="button"], input, select, textarea, label, [data-cursor="pointer"]',
+        ),
+      );
+      if (interactive !== lastInteractive) {
+        lastInteractive = interactive;
+        setIsInteractive(interactive);
+      }
+
+      ensureAnimating();
+    };
+
+    const handleMouseLeave = () => {
+      if (lastVisible) {
+        lastVisible = false;
+        setIsVisible(false);
+      }
+    };
+    const handleMouseEnter = () => {
+      if (!lastVisible) {
+        lastVisible = true;
+        setIsVisible(true);
+      }
+    };
+    const handleMouseDown = () => setIsPressed(true);
+    const handleMouseUp = () => setIsPressed(false);
 
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
     document.addEventListener("mouseleave", handleMouseLeave);
     document.addEventListener("mouseenter", handleMouseEnter);
     window.addEventListener("mousedown", handleMouseDown, { passive: true });
     window.addEventListener("mouseup", handleMouseUp, { passive: true });
-    rafId = window.requestAnimationFrame(animate);
 
     return () => {
       window.clearTimeout(activateTimer);
