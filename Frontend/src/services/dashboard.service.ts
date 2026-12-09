@@ -256,6 +256,11 @@ function normalizePurchase(raw: JsonRecord): StorePurchaseRecord {
       model: asString(item.model) || undefined,
       specifications: isRecord(item.specifications) ? item.specifications : {},
       productType: normalizeProductType(item.productType),
+      accessoryCategory:
+        item.accessoryCategory === "iphone" ||
+        item.accessoryCategory === "android"
+          ? item.accessoryCategory
+          : undefined,
       quantity: asNumber(item.quantity, 1),
       purchasePrice: asNumber(item.purchasePrice, 0),
       totalPrice: asNumber(item.totalPrice, 0),
@@ -475,10 +480,10 @@ function normalizeShift(raw: JsonRecord): StoreShiftRecord {
 }
 
 /* ============================================================================
- * 1. ACCESSORIES SELLER: GET /products/accessories
+ * 1. MAINTENANCE SELLER: GET /products/maintenance
  * ============================================================================ */
 async function fetchDepartmentCatalog(
-  endpoint: "/products/accessories" | "/products/maintenance",
+  endpoint: "/products/maintenance",
   params: Omit<ProductQueryParams, "type" | "maxQuantity"> = {},
 ): Promise<PaginatedProductsResponse> {
   const qs = buildQueryString({
@@ -503,12 +508,6 @@ async function fetchDepartmentCatalog(
     totalPages: asNumber(data.totalPages, 1),
     products: rows,
   };
-}
-
-export function fetchAccessoriesCatalog(
-  params: Omit<ProductQueryParams, "type" | "maxQuantity"> = {},
-): Promise<PaginatedProductsResponse> {
-  return fetchDepartmentCatalog("/products/accessories", params);
 }
 
 export function fetchMaintenanceCatalog(

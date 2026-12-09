@@ -18,6 +18,7 @@ import {
   fetchSuppliersList,
   registerPurchasedAccessoryItem,
   registerPurchasedPhoneItem,
+  type AccessoryCategory,
   type PhoneCondition,
   type ProductType,
   type StockLocation,
@@ -43,6 +44,7 @@ export function OwnerPurchasesSection() {
       brand: "",
       model: "",
       productType: "accessory",
+      accessoryCategory: "",
       quantity: 1,
       purchasePrice: 0,
     },
@@ -55,6 +57,7 @@ export function OwnerPurchasesSection() {
     itemId: string;
     productName: string;
     productType: ProductType;
+    accessoryCategory?: AccessoryCategory;
     remainingQuantity: number;
   } | null>(null);
   const [regImei, setRegImei] = useState<string>("");
@@ -65,6 +68,9 @@ export function OwnerPurchasesSection() {
     useState<StockLocation>("store");
   const [regStoreQty, setRegStoreQty] = useState<string>("0");
   const [regWarehouseQty, setRegWarehouseQty] = useState<string>("0");
+  const [regAccessoryCategory, setRegAccessoryCategory] = useState<
+    AccessoryCategory | ""
+  >("");
   const [regNotes, setRegNotes] = useState<string>("");
   const [isRegisteringItem, setIsRegisteringItem] = useState<boolean>(false);
   const [purchasesDayMode, setPurchasesDayMode] =
@@ -126,6 +132,17 @@ export function OwnerPurchasesSection() {
       return;
     }
 
+    const missingAccessoryCategory = validItems.some(
+      (item) =>
+        item.productType === "accessory" &&
+        item.accessoryCategory !== "iphone" &&
+        item.accessoryCategory !== "android",
+    );
+    if (missingAccessoryCategory) {
+      toast.error("يرجى اختيار تصنيف الإكسسوار (آيفون أو أندرويد) لكل صنف إكسسوار");
+      return;
+    }
+
     const paidAmount = Number(purPaidAmount || 0);
     if (!Number.isFinite(paidAmount) || paidAmount < 0) {
       toast.error("المبلغ المدفوع غير صالح");
@@ -141,6 +158,9 @@ export function OwnerPurchasesSection() {
           brand: item.brand.trim(),
           model: item.model.trim() || undefined,
           productType: item.productType,
+          ...(item.productType === "accessory" && item.accessoryCategory
+            ? { accessoryCategory: item.accessoryCategory }
+            : {}),
           quantity: item.quantity,
           purchasePrice: item.purchasePrice,
         })),
@@ -155,6 +175,7 @@ export function OwnerPurchasesSection() {
           brand: "",
           model: "",
           productType: "accessory",
+          accessoryCategory: "",
           quantity: 1,
           purchasePrice: 0,
         },
@@ -249,6 +270,10 @@ export function OwnerPurchasesSection() {
           {
             sellingPrice,
             notes: regNotes.trim() || undefined,
+            ...(regTargetItem.productType === "accessory" &&
+            regAccessoryCategory
+              ? { accessoryCategory: regAccessoryCategory }
+              : {}),
             allocations,
           },
         );
@@ -262,6 +287,7 @@ export function OwnerPurchasesSection() {
       setRegBattery("");
       setRegStoreQty("0");
       setRegWarehouseQty("0");
+      setRegAccessoryCategory("");
       setRegNotes("");
       await loadPurchases();
     } catch (error: unknown) {
@@ -381,6 +407,7 @@ export function OwnerPurchasesSection() {
                             brand: "",
                             model: "",
                             productType: "accessory",
+                            accessoryCategory: "",
                             quantity: 1,
                             purchasePrice: 0,
                           },
@@ -396,28 +423,66 @@ export function OwnerPurchasesSection() {
                   {purItems.map((line, idx) => (
                     <div
                       key={idx}
-                      className="grid grid-cols-1 gap-2.5 sm:grid-cols-6 rounded-xl border border-border bg-background p-3"
+                      className="grid grid-cols-1 gap-2.5 sm:grid-cols-7 rounded-xl border border-border bg-background p-3"
                     >
                       <select
                         value={line.productType}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextType = e.target.value as ProductType;
                           setPurItems((prev) =>
                             prev.map((p, i) =>
                               i === idx
                                 ? {
                                     ...p,
-                                    productType: e.target.value as ProductType,
+                                    productType: nextType,
+                                    accessoryCategory:
+                                      nextType === "accessory"
+                                        ? p.accessoryCategory
+                                        : "",
                                   }
                                 : p,
                             ),
-                          )
-                        }
+                          );
+                        }}
                         className="h-9 rounded-lg border border-border bg-surface px-2 text-xs text-foreground"
                       >
                         <option value="accessory">إكسسوار</option>
                         <option value="maintenance">صيانة</option>
                         <option value="phone">هاتف</option>
                       </select>
+
+                      {line.productType === "accessory" ? (
+                        <select
+                          required
+                          aria-label="تصنيف الإكسسوار"
+                          value={line.accessoryCategory}
+                          onChange={(e) =>
+                            setPurItems((prev) =>
+                              prev.map((p, i) =>
+                                i === idx
+                                  ? {
+                                      ...p,
+                                      accessoryCategory: e.target.value as
+                                        | AccessoryCategory
+                                        | "",
+                                    }
+                                  : p,
+                              ),
+                            )
+                          }
+                          className="h-9 rounded-lg border border-border bg-surface px-2 text-xs font-semibold text-foreground"
+                        >
+                          <option value="">نوع الإكسسوار *</option>
+                          <option value="iphone">إكسسوار آيفون (iPhone)</option>
+                          <option value="android">
+                            إكسسوار أندرويد (Android)
+                          </option>
+                        </select>
+                      ) : (
+                        <div className="hidden sm:flex items-center justify-center rounded-lg border border-dashed border-border/60 px-2 text-[11px] text-muted">
+                          —
+                        </div>
+                      )}
 
                       <input
                         type="text"
@@ -663,6 +728,31 @@ export function OwnerPurchasesSection() {
                           className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs text-foreground"
                         />
                       </div>
+                      {regTargetItem.productType === "accessory" ? (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-muted mb-1">
+                            تصنيف الإكسسوار
+                          </label>
+                          <select
+                            required
+                            value={regAccessoryCategory}
+                            onChange={(e) =>
+                              setRegAccessoryCategory(
+                                e.target.value as AccessoryCategory | "",
+                              )
+                            }
+                            className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground"
+                          >
+                            <option value="">اختر التصنيف...</option>
+                            <option value="iphone">
+                              إكسسوار آيفون (iPhone)
+                            </option>
+                            <option value="android">
+                              إكسسوار أندرويد (Android)
+                            </option>
+                          </select>
+                        </div>
+                      ) : null}
                     </>
                   )}
 
@@ -876,7 +966,11 @@ export function OwnerPurchasesSection() {
                                 ? "هاتف"
                                 : item.productType === "maintenance"
                                   ? "صيانة"
-                                  : "إكسسوار"}
+                                  : item.accessoryCategory === "iphone"
+                                    ? "إكسسوار آيفون (iPhone)"
+                                    : item.accessoryCategory === "android"
+                                      ? "إكسسوار أندرويد (Android)"
+                                      : "إكسسوار"}
                             </div>
                             <div className="text-muted">
                               الكمية المشتراة: {item.quantity} • المسجل
@@ -894,11 +988,15 @@ export function OwnerPurchasesSection() {
                                   itemId: item.id,
                                   productName: item.productName,
                                   productType: item.productType,
+                                  accessoryCategory: item.accessoryCategory,
                                   remainingQuantity: remainingToRegister,
                                 });
                                 setRegTargetLocation("store");
                                 setRegStoreQty(String(remainingToRegister));
                                 setRegWarehouseQty("0");
+                                setRegAccessoryCategory(
+                                  item.accessoryCategory ?? "",
+                                );
                               }}
                               className="rounded-xl bg-[#2563EB] px-3.5 py-1.5 text-xs font-semibold text-white"
                             >

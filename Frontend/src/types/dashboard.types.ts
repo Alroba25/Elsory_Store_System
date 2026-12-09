@@ -141,6 +141,7 @@ export interface PurchaseInvoiceItem {
   model?: string;
   specifications: Record<string, unknown>;
   productType: ProductType;
+  accessoryCategory?: AccessoryCategory;
   quantity: number;
   purchasePrice: number;
   totalPrice: number;
@@ -180,6 +181,7 @@ export interface CreatePurchasePayload {
     model?: string;
     specifications?: Record<string, unknown>;
     productType: ProductType;
+    accessoryCategory?: AccessoryCategory;
     quantity: number;
     purchasePrice: number;
   }>;

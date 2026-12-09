@@ -7,7 +7,6 @@ import { ArrowLeft, Loader2, LogOut, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/src/components/providers/auth-provider";
 import { ThemeToggle } from "@/src/components/auth/theme-toggle";
 import { isSupportedRole } from "@/src/components/dashboard/dashboard-config";
-import { AccessoriesDashboard } from "@/src/components/dashboard/accessories-dashboard";
 import { CashierDashboard } from "@/src/components/dashboard/cashier-dashboard";
 import { CategoryAccessoriesDashboard } from "@/src/components/dashboard/category-accessories-dashboard";
 import { GeneralDashboard } from "@/src/components/dashboard/general-dashboard";
@@ -125,8 +124,6 @@ export function DashboardContent() {
       return <CategoryAccessoriesDashboard user={user} category="iphone" />;
     case "android_accessories_manager":
       return <CategoryAccessoriesDashboard user={user} category="android" />;
-    case "accessories_seller":
-      return <AccessoriesDashboard user={user} />;
     case "maintenance_seller":
       return <MaintenanceDashboard user={user} />;
     case "phone_seller":

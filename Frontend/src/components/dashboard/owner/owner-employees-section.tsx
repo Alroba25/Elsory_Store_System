@@ -182,9 +182,6 @@ export function OwnerEmployeesSection({ user }: OwnerEmployeesSectionProps) {
                           <option value="android_accessories_manager">
                             android_accessories_manager (مسؤول إكسسوارات أندرويد)
                           </option>
-                          <option value="accessories_seller">
-                            accessories_seller (قسم الإكسسوارات — قديم)
-                          </option>
                           <option value="maintenance_seller">
                             maintenance_seller (قسم الصيانة)
                           </option>

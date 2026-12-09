@@ -8,7 +8,11 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import type { PaymentMethod, ProductType } from "@/src/types/dashboard.types";
+import type {
+  AccessoryCategory,
+  PaymentMethod,
+  ProductType,
+} from "@/src/types/dashboard.types";
 
 export const OWNER_PAYMENT_METHOD_LABELS: Readonly<
   Record<PaymentMethod, string>
@@ -24,6 +28,7 @@ export interface DraftPurchaseItem {
   brand: string;
   model: string;
   productType: ProductType;
+  accessoryCategory: AccessoryCategory | "";
   quantity: number;
   purchasePrice: number;
 }

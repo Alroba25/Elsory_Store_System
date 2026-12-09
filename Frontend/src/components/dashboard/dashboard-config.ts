@@ -50,7 +50,6 @@ const VALID_ROLES: ReadonlySet<string> = new Set<StoreUserRole>([
   "cashier",
   "iphone_accessories_manager",
   "android_accessories_manager",
-  "accessories_seller",
   "phone_seller",
   "maintenance_seller",
   "general",
@@ -203,42 +202,6 @@ export const ROLE_CONFIGURATIONS: Readonly<
         label: "ملخص وسجل الورديات",
         description: "استعراض ملخص الوردية وسجل الورديات السابقة",
         icon: History,
-      },
-    ],
-  },
-
-  accessories_seller: {
-    role: "accessories_seller",
-    titleAr: "مساحة عمل قسم الإكسسوارات",
-    badgeAr: "مسؤول قسم الإكسسوارات",
-    departmentAr: "استعراض وفحص منتجات الإكسسوارات (توجيه البيع للكاشير)",
-    summaryAr:
-      "مساحة مخصصة لاستعراض كتالوج الإكسسوارات والبحث عن الأصناف والتحقق من توفرها للرد على استفسارات العملاء، بينما تتم عمليات البيع وإصدار الفواتير حصرياً عبر الكاشير.",
-    accentLabel: "كتالوج قسم الإكسسوارات",
-    navItems: [
-      {
-        id: "catalog",
-        label: "كتالوج الإكسسوارات",
-        description: "استعراض جميع منتجات قسم الإكسسوارات المسجلة بالنظام",
-        icon: Package,
-      },
-      {
-        id: "search",
-        label: "البحث عن منتج",
-        description: "البحث في الإكسسوارات بالاسم أو الباركود أو العلامة التجارية",
-        icon: PackageSearch,
-      },
-      {
-        id: "details",
-        label: "تفاصيل المنتج",
-        description: "فحص بيانات وسعر ووصف الصنف المحدد للرد على استفسارات العميل",
-        icon: FileSearch,
-      },
-      {
-        id: "availability",
-        label: "توفر المنتجات",
-        description: "متابعة حالة توفر أصناف الإكسسوارات والكميات المتاحة للعرض",
-        icon: CheckCircle2,
       },
     ],
   },
