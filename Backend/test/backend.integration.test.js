@@ -226,9 +226,9 @@ test(
     const ownerA = await createRoleUser("owner", "Owner A");
     const ownerB = await createRoleUser("owner", "Owner B");
     const cashier = await createRoleUser("cashier", "Cashier");
-    const accessorySeller = await createRoleUser(
-      "accessories_seller",
-      "Accessory Seller",
+    const iphoneAccManager = await createRoleUser(
+      "iphone_accessories_manager",
+      "iPhone Accessories Manager",
     );
     const phoneSeller = await createRoleUser("phone_seller", "Phone Seller");
 
@@ -237,7 +237,7 @@ test(
       [String(ownerB._id), await login(ownerB.email)],
     ]);
     fixtures.cashierCookie = await login(cashier.email);
-    fixtures.accessorySellerCookie = await login(accessorySeller.email);
+    fixtures.iphoneAccManagerCookie = await login(iphoneAccManager.email);
     fixtures.phoneSellerCookie = await login(phoneSeller.email);
 
     const generalOwnerRoute = await request("GET", "/test", {
@@ -477,23 +477,23 @@ test(
     fixtures.phoneId = phoneCreation.body.product._id;
     fixtures.phoneBarcode = phoneCreation.body.product.barcode;
 
-    const accessoryList = await request("GET", "/products/accessories", {
-      cookie: fixtures.accessorySellerCookie,
+    const iphoneDashboard = await request("GET", "/dashboard/accessories/iphone", {
+      cookie: fixtures.iphoneAccManagerCookie,
     });
-    expectStatus(accessoryList, 200);
+    expectStatus(iphoneDashboard, 200);
 
     const phoneList = await request("GET", "/products/phones", {
       cookie: fixtures.phoneSellerCookie,
     });
     expectStatus(phoneList, 200);
 
-    const wrongAccessoryRole = await request("GET", "/products/accessories", {
+    const wrongAccessoryRole = await request("GET", "/dashboard/accessories/iphone", {
       cookie: fixtures.phoneSellerCookie,
     });
     expectStatus(wrongAccessoryRole, 403);
 
     const wrongPhoneRole = await request("GET", "/products/phones", {
-      cookie: fixtures.accessorySellerCookie,
+      cookie: fixtures.iphoneAccManagerCookie,
     });
     expectStatus(wrongPhoneRole, 403);
 

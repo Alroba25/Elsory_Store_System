@@ -3,9 +3,13 @@ const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const User = require("../src/models/user.model");
 const Product = require("../src/models/products.model");
+const Purchase = require("../src/models/purchase.model");
 const Sale = require("../src/models/sales.model");
 const { authorize } = require("../src/middleware/auth");
 const { createSale } = require("../src/controllers/sales.controllers");
+const {
+  registerPurchasedAccessory,
+} = require("../src/controllers/purchase.controllers");
 const {
   translateMessageToArabic,
 } = require("../src/middleware/arabic-response.middleware");
@@ -33,7 +37,6 @@ test("User model supports new roles and preserves existing roles", async () => {
     "cashier",
     "iphone_accessories_manager",
     "android_accessories_manager",
-    "accessories_seller",
     "phone_seller",
     "maintenance_seller",
     "general",
@@ -49,6 +52,15 @@ test("User model supports new roles and preserves existing roles", async () => {
     await u.validate();
     assert.equal(u.role, role);
   }
+
+  // Legacy accessories_seller role is removed and rejected
+  const legacyRemoved = new User({
+    name: "Legacy Accessories Seller",
+    email: "legacy_acc@elsory.test",
+    password: "Password123!",
+    role: "accessories_seller",
+  });
+  await assert.rejects(() => legacyRemoved.validate());
 
   const invalid = new User({
     name: "Bad Role",
@@ -266,4 +278,82 @@ test("RBAC authorize middleware enforces strict role isolation", () => {
   assert.equal(runAuth(["owner", "iphone_accessories_manager"], "owner").calledNext, true);
   assert.equal(runAuth(["owner", "android_accessories_manager"], "owner").calledNext, true);
   assert.equal(runAuth(["owner"], "owner").calledNext, true);
+});
+
+test("Purchase model supports accessoryCategory (iphone/android) on accessory items and clears it on non-accessories", async () => {
+  const basePurchase = {
+    supplier: new mongoose.Types.ObjectId(),
+    createdBy: new mongoose.Types.ObjectId(),
+  };
+
+  const validPurchase = new Purchase({
+    ...basePurchase,
+    items: [
+      {
+        productName: "MagSafe Case",
+        brand: "Apple",
+        productType: "accessory",
+        accessoryCategory: "iphone",
+        quantity: 5,
+        purchasePrice: 200,
+      },
+      {
+        productName: "Type-C Cable",
+        brand: "Anker",
+        productType: "accessory",
+        accessoryCategory: "android",
+        quantity: 10,
+        purchasePrice: 100,
+      },
+      {
+        productName: "iPhone 15",
+        brand: "Apple",
+        productType: "phone",
+        accessoryCategory: "iphone",
+        quantity: 1,
+        purchasePrice: 30000,
+      },
+    ],
+  });
+
+  await validPurchase.validate();
+  assert.equal(validPurchase.items[0].accessoryCategory, "iphone");
+  assert.equal(validPurchase.items[1].accessoryCategory, "android");
+  assert.equal(validPurchase.items[2].accessoryCategory, undefined);
+
+  const invalidCategoryPurchase = new Purchase({
+    ...basePurchase,
+    items: [
+      {
+        productName: "Bad Accessory",
+        brand: "Generic",
+        productType: "accessory",
+        accessoryCategory: "windows",
+        quantity: 2,
+        purchasePrice: 50,
+      },
+    ],
+  });
+  await assert.rejects(() => invalidCategoryPurchase.validate());
+});
+
+test("registerPurchasedAccessory rejects invalid accessoryCategory", async () => {
+  const res = createMockRes();
+  await registerPurchasedAccessory(
+    {
+      params: {
+        purchaseId: new mongoose.Types.ObjectId().toString(),
+        itemId: new mongoose.Types.ObjectId().toString(),
+      },
+      headers: {},
+      user: { _id: new mongoose.Types.ObjectId(), role: "purchasing_manager" },
+      body: {
+        sellingPrice: 150,
+        accessoryCategory: "windows",
+      },
+    },
+    res,
+  );
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.message, "Accessory category must be iphone or android");
 });

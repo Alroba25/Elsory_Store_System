@@ -69,6 +69,10 @@ const purchaseItemSchema = new mongoose.Schema({
     enum: ["phone", "accessory", "maintenance"],
     required: [true, "Product type is required"],
   },
+  accessoryCategory: {
+    type: String,
+    enum: ["iphone", "android"],
+  },
   quantity: {
     type: Number,
     required: [true, "Quantity is required"],
@@ -193,6 +197,9 @@ purchaseSchema.pre("validate", function () {
   let total = 0;
 
   this.items.forEach((item) => {
+    if (item.productType !== "accessory") {
+      item.accessoryCategory = undefined;
+    }
     item.totalPrice = roundMoney(item.quantity * item.purchasePrice);
     total = roundMoney(total + item.totalPrice);
   });

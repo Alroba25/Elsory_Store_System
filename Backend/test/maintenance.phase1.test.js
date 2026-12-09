@@ -104,10 +104,10 @@ test("Phase 1: maintenance_seller role, permissions, and maintenance product gro
     role: "general",
   });
   const accSeller = await User.create({
-    name: "Acc Seller",
+    name: "iPhone Acc Manager",
     email: `acc_${testRunId}@example.test`,
     password: passwordHash,
-    role: "accessories_seller",
+    role: "iphone_accessories_manager",
   });
   const phoneSeller = await User.create({
     name: "Phone Seller",
@@ -199,7 +199,8 @@ test("Phase 1: maintenance_seller role, permissions, and maintenance product gro
   // 5. maintenance_seller is blocked (403) from phones, accessories, owner, and sales APIs
   const forbiddenPaths = [
     ["GET", "/products/phones"],
-    ["GET", "/products/accessories"],
+    ["GET", "/dashboard/accessories/iphone"],
+    ["GET", "/dashboard/accessories/android"],
     ["GET", "/products"],
     ["GET", "/users"],
     ["GET", "/sales-reports?from=2026-01-01&to=2026-12-31"],
@@ -228,10 +229,8 @@ test("Phase 1: maintenance_seller role, permissions, and maintenance product gro
   });
   assert.equal(phoneOnMaint.status, 403);
 
-  const accCatalog = await request("GET", "/products/accessories", {
+  const accDashboard = await request("GET", "/dashboard/accessories/iphone", {
     cookie: accLogin.cookie,
   });
-  assert.equal(accCatalog.status, 200);
-  assert.equal(accCatalog.body.products.length, 1);
-  assert.equal(accCatalog.body.products[0].type, "accessory");
+  assert.equal(accDashboard.status, 200);
 });

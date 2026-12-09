@@ -84,6 +84,18 @@ const createPurchase = async (req, res) => {
           message: "One or more purchase items have invalid data",
         });
       }
+
+      if (
+        item.productType === "accessory" &&
+        item.accessoryCategory !== undefined &&
+        item.accessoryCategory !== "" &&
+        !["iphone", "android"].includes(item.accessoryCategory)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Accessory category must be iphone or android",
+        });
+      }
     }
 
     // 5. Create purchase invoice
@@ -95,6 +107,11 @@ const createPurchase = async (req, res) => {
         model: item.model,
         specifications: item.specifications || {},
         productType: item.productType,
+        ...(item.productType === "accessory" &&
+        (item.accessoryCategory === "iphone" ||
+          item.accessoryCategory === "android")
+          ? { accessoryCategory: item.accessoryCategory }
+          : {}),
         quantity: item.quantity,
         purchasePrice: item.purchasePrice,
       })),
@@ -460,6 +477,17 @@ const registerPurchasedAccessory = async (req, res) => {
       });
     }
 
+    if (
+      accessoryCategory !== undefined &&
+      accessoryCategory !== "" &&
+      !["iphone", "android"].includes(accessoryCategory)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Accessory category must be iphone or android",
+      });
+    }
+
     if (rawAllocations !== undefined) {
       if (!Array.isArray(rawAllocations) || rawAllocations.length === 0) {
         return res.status(400).json({
@@ -498,6 +526,7 @@ const registerPurchasedAccessory = async (req, res) => {
         itemId,
         sellingPrice,
         notes,
+        accessoryCategory,
         targetLocation,
         allocations: rawAllocations,
         specifications: req.body.specifications,
@@ -544,13 +573,19 @@ const registerPurchasedAccessory = async (req, res) => {
           throw new Error("ALLOCATION_EXCEEDS_REMAINING");
         }
 
+        const effectiveAccessoryCategory =
+          item.productType === "accessory"
+            ? accessoryCategory === "iphone" || accessoryCategory === "android"
+              ? accessoryCategory
+              : item.accessoryCategory === "iphone" ||
+                  item.accessoryCategory === "android"
+                ? item.accessoryCategory
+                : undefined
+            : undefined;
+
         const { product: registeredProduct } = await receiveGroupedProductStock({
           type: item.productType,
-          accessoryCategory:
-            item.productType === "accessory" &&
-            (accessoryCategory === "iphone" || accessoryCategory === "android")
-              ? accessoryCategory
-              : undefined,
+          accessoryCategory: effectiveAccessoryCategory,
           name: item.productName,
           brand: item.brand,
           model: item.model,

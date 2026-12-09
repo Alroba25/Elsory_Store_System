@@ -53,7 +53,6 @@ const {
   updateProductStock,
   getInactiveProducts,
   getProductByBarcode,
-  getAccessoriesProducts,
   getMaintenanceProducts,
   getPhonesProducts,
   getUnallocatedProducts,
@@ -170,12 +169,6 @@ router.get(
   middleware,
   authorize("owner", "purchasing_manager"),
   getProducts,
-);
-router.get(
-  "/products/accessories",
-  middleware,
-  authorize("accessories_seller"),
-  getAccessoriesProducts,
 );
 router.get(
   "/products/maintenance",

@@ -1049,9 +1049,6 @@ const getCatalogProductsByType = async (productType, req, res) => {
   }
 };
 
-const getAccessoriesProducts = (req, res) =>
-  getCatalogProductsByType("accessory", req, res);
-
 const getMaintenanceProducts = (req, res) =>
   getCatalogProductsByType("maintenance", req, res);
 
@@ -1390,7 +1387,6 @@ module.exports = {
   updateProductStock,
   getInactiveProducts,
   getProductByBarcode,
-  getAccessoriesProducts,
   getMaintenanceProducts,
   getPhonesProducts,
   getUnallocatedProducts,

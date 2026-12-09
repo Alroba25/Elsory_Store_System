@@ -34,7 +34,6 @@ const userSchema = new mongoose.Schema(
         "cashier",
         "iphone_accessories_manager",
         "android_accessories_manager",
-        "accessories_seller",
         "phone_seller",
         "maintenance_seller",
         "general",

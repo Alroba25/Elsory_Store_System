@@ -177,8 +177,13 @@ const receiveGroupedProductStock = async ({
 
   let product = candidates.find((p) => {
     const sameModel = (p.model || "") === (model?.trim() || "");
+    const sameCategory =
+      type !== "accessory" ||
+      !accessoryCategory ||
+      !p.accessoryCategory ||
+      p.accessoryCategory === accessoryCategory;
     const existingSpecs = p.specifications?.toObject?.() ?? p.specifications ?? {};
-    return sameModel && isDeepStrictEqual(existingSpecs, normalizedSpecs);
+    return sameModel && sameCategory && isDeepStrictEqual(existingSpecs, normalizedSpecs);
   });
 
   const beforeBalances = {
