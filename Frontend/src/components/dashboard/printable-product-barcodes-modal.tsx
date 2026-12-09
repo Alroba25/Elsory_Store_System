@@ -851,7 +851,7 @@ export function PrintableProductBarcodesModal({
               width: `${activePreset.widthMm}mm`,
               height: `${activePreset.heightMm}mm`,
             }}
-            className="pointer-events-none fixed -left-[9999px] top-0 opacity-0"
+            className="pointer-events-none fixed left-[9999px] top-0 opacity-0"
           />
         </div>
       </div>
