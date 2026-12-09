@@ -544,7 +544,8 @@ const getReturns = async (req, res) => {
         .populate("sale", "invoiceNumber customerName customerPhone")
         .sort({ returnDate: -1 })
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
 
       Return.countDocuments(filter),
     ]);
@@ -579,7 +580,8 @@ const getReturnById = async (req, res) => {
 
     const returnData = await Return.findById(id)
       .populate("returnedBy", "name email")
-      .populate("sale", "invoiceNumber customerName customerPhone");
+      .populate("sale", "invoiceNumber customerName customerPhone")
+      .lean();
 
     if (!returnData) {
       return res.status(404).json({

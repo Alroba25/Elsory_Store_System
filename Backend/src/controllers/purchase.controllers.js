@@ -179,7 +179,8 @@ const getPurchases = async (req, res) => {
         .populate("createdBy", "name email")
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
 
       Purchase.countDocuments(),
     ]);
@@ -222,7 +223,8 @@ const getPurchaseById = async (req, res) => {
 
     const purchase = await Purchase.findById(id)
       .populate("supplier", "name email phone")
-      .populate("createdBy", "name email");
+      .populate("createdBy", "name email")
+      .lean();
     if (!purchase) {
       return res.status(404).json({
         success: false,

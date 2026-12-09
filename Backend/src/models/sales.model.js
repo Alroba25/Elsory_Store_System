@@ -358,5 +358,12 @@ saleSchema.index({ cashier: 1, saleDate: -1 });
 saleSchema.index({ shift: 1, saleDate: -1 });
 saleSchema.index({ customerPhone: 1 });
 saleSchema.index({ saleDate: -1 });
+saleSchema.index({ status: 1, saleDate: -1 });
+saleSchema.index({ "items.product": 1 });
+saleSchema.index({
+  "items.productType": 1,
+  "items.accessoryCategory": 1,
+  saleDate: -1,
+});
 
 module.exports = mongoose.model("Sale", saleSchema);

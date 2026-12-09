@@ -20,7 +20,13 @@ const configureMongoDns = () => {
 const connectDB = async () => {
   try {
     configureMongoDns();
-    const connection = await mongoose.connect(process.env.MONGO_URI);
+    const connection = await mongoose.connect(process.env.MONGO_URI, {
+      maxPoolSize: 20,
+      minPoolSize: 2,
+      maxIdleTimeMS: 60000,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000,
+    });
 
     console.log("MongoDB Connected:", connection.connection.host);
   } catch (error) {

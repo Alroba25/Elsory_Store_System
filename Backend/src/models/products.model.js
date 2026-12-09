@@ -236,5 +236,7 @@ productSchema.index({ type: 1, isActive: 1, storeQuantity: 1 });
 productSchema.index({ type: 1, isActive: 1, warehouseQuantity: 1 });
 productSchema.index({ type: 1, accessoryCategory: 1, isActive: 1 });
 productSchema.index({ type: 1, location: 1 });
+productSchema.index({ isActive: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, unallocatedQuantity: 1 });
 
 module.exports = mongoose.model("Product", productSchema);

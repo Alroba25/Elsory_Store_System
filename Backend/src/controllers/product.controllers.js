@@ -420,7 +420,7 @@ const getProducts = async (req, res) => {
 
     // 10. Fetch products and count
     const [products, totalProducts] = await Promise.all([
-      Product.find(filter).sort(sortBy).skip(skip).limit(limit),
+      Product.find(filter).sort(sortBy).skip(skip).limit(limit).lean(),
 
       Product.countDocuments(filter),
     ]);
@@ -459,7 +459,7 @@ const getProductById = async (req, res) => {
     const product = await Product.findOne({
       _id: id,
       isActive: true,
-    });
+    }).lean();
 
     if (!product) {
       return res.status(404).json({
@@ -1025,7 +1025,7 @@ const getCatalogProductsByType = async (productType, req, res) => {
     const skip = (page - 1) * limit;
 
     const [products, totalProducts] = await Promise.all([
-      Product.find(filter).sort(sortBy).skip(skip).limit(limit),
+      Product.find(filter).sort(sortBy).skip(skip).limit(limit).lean(),
 
       Product.countDocuments(filter),
     ]);

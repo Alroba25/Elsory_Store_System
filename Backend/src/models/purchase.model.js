@@ -233,8 +233,8 @@ purchaseSchema.pre("validate", function () {
 });
 
 // Indexes
-purchaseSchema.index({ supplier: 1 });
-purchaseSchema.index({ status: 1 });
+purchaseSchema.index({ supplier: 1, createdAt: -1 });
+purchaseSchema.index({ status: 1, createdAt: -1 });
 purchaseSchema.index({ createdAt: -1 });
 
 const Purchase = mongoose.model("Purchase", purchaseSchema);

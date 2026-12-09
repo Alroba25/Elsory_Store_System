@@ -193,5 +193,7 @@ shiftSchema.index(
     partialFilterExpression: { status: "open" },
   },
 );
+shiftSchema.index({ openedAt: -1 });
+shiftSchema.index({ status: 1, openedAt: -1 });
 
 module.exports = mongoose.model("Shift", shiftSchema);

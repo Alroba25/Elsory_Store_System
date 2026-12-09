@@ -475,7 +475,8 @@ const getSales = async (req, res) => {
         .populate("maintenanceSeller", "name role")
         .sort({ saleDate: -1 })
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
 
       Sale.countDocuments(filter),
     ]);
@@ -511,7 +512,8 @@ const getSaleById = async (req, res) => {
     const sale = await Sale.findById(id)
       .populate("cashier", "name email")
       .populate("phoneSeller", "name role")
-      .populate("maintenanceSeller", "name role");
+      .populate("maintenanceSeller", "name role")
+      .lean();
 
     if (!sale) {
       return res.status(404).json({

@@ -275,5 +275,7 @@ returnSchema.index({ invoiceNumber: 1 });
 returnSchema.index({ returnedBy: 1, returnDate: -1 });
 returnSchema.index({ shift: 1, returnDate: -1 });
 returnSchema.index({ "refundPayments.shift": 1 });
+returnSchema.index({ returnDate: -1 });
+returnSchema.index({ status: 1, returnDate: -1 });
 
 module.exports = mongoose.model("Return", returnSchema);
