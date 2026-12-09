@@ -1,0 +1,269 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const User = require("../src/models/user.model");
+const Product = require("../src/models/products.model");
+const Sale = require("../src/models/sales.model");
+const { authorize } = require("../src/middleware/auth");
+const { createSale } = require("../src/controllers/sales.controllers");
+const {
+  translateMessageToArabic,
+} = require("../src/middleware/arabic-response.middleware");
+
+function createMockRes() {
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.body = payload;
+      return this;
+    },
+  };
+  return res;
+}
+
+test("User model supports new roles and preserves existing roles", async () => {
+  const roles = [
+    "owner",
+    "purchasing_manager",
+    "cashier",
+    "iphone_accessories_manager",
+    "android_accessories_manager",
+    "accessories_seller",
+    "phone_seller",
+    "maintenance_seller",
+    "general",
+  ];
+
+  for (const role of roles) {
+    const u = new User({
+      name: `Test ${role}`,
+      email: `${role}@elsory.test`,
+      password: "Password123!",
+      role,
+    });
+    await u.validate();
+    assert.equal(u.role, role);
+  }
+
+  const invalid = new User({
+    name: "Bad Role",
+    email: "bad@elsory.test",
+    password: "Password123!",
+    role: "nonexistent_role",
+  });
+  await assert.rejects(() => invalid.validate());
+});
+
+test("Product model supports optional accessoryCategory (iphone/android) with backward compatibility", async () => {
+  const iphoneAcc = new Product({
+    name: "MagSafe Case",
+    type: "accessory",
+    accessoryCategory: "iphone",
+    brand: "Apple",
+    sellingPrice: 500,
+    storeQuantity: 10,
+  });
+  await iphoneAcc.validate();
+  assert.equal(iphoneAcc.accessoryCategory, "iphone");
+
+  const androidAcc = new Product({
+    name: "Type-C 45W Charger",
+    type: "accessory",
+    accessoryCategory: "android",
+    brand: "Samsung",
+    sellingPrice: 900,
+    storeQuantity: 8,
+  });
+  await androidAcc.validate();
+  assert.equal(androidAcc.accessoryCategory, "android");
+
+  // Backward compatibility: older accessory without accessoryCategory remains valid
+  const legacyAcc = new Product({
+    name: "Legacy Cable",
+    type: "accessory",
+    brand: "Anker",
+    sellingPrice: 300,
+    storeQuantity: 5,
+  });
+  await legacyAcc.validate();
+  assert.equal(legacyAcc.accessoryCategory, undefined);
+
+  // Invalid category rejected
+  const badCat = new Product({
+    name: "Bad Category",
+    type: "accessory",
+    accessoryCategory: "windows",
+    brand: "Generic",
+    sellingPrice: 100,
+    storeQuantity: 2,
+  });
+  await assert.rejects(() => badCat.validate());
+});
+
+test("Sale model stores invoiceNotes and remains backward-compatible with old invoices", async () => {
+  const baseSale = {
+    invoiceNumber: "INV-TEST-001",
+    customerName: "أحمد علي",
+    customerPhone: "01012345678",
+    cashier: new mongoose.Types.ObjectId(),
+    cashierName: "حازم",
+    items: [
+      {
+        product: new mongoose.Types.ObjectId(),
+        productName: "شاحن 20W",
+        productType: "accessory",
+        accessoryCategory: "iphone",
+        brand: "Apple",
+        quantity: 1,
+        unitPrice: 1000,
+      },
+    ],
+    payments: [{ method: "cash", amount: 1000 }],
+  };
+
+  // New invoice with invoiceNotes
+  const withNotes = new Sale({
+    ...baseSale,
+    invoiceNotes: "ضمان 14 يوم استبدال ضد عيوب الصناعة",
+  });
+  await withNotes.validate();
+  assert.equal(withNotes.invoiceNotes, "ضمان 14 يوم استبدال ضد عيوب الصناعة");
+
+  // Old invoice without invoiceNotes still validates cleanly (default "")
+  const legacySale = new Sale(baseSale);
+  await legacySale.validate();
+  assert.equal(legacySale.invoiceNotes, "");
+});
+
+test("createSale strictly rejects missing customerName, customerPhone, or invoiceNotes", async () => {
+  const validItem = {
+    product: new mongoose.Types.ObjectId().toString(),
+    quantity: 1,
+  };
+  const cashierUser = {
+    _id: new mongoose.Types.ObjectId(),
+    name: "Cashier Test",
+    role: "cashier",
+  };
+
+  // 1. Missing customerName
+  const res1 = createMockRes();
+  await createSale(
+    {
+      user: cashierUser,
+      headers: {},
+      body: {
+        customerName: " ",
+        customerPhone: "01012345678",
+        invoiceNotes: "ملاحظة اختبار",
+        items: [validItem],
+        payments: [{ method: "cash", amount: 100 }],
+      },
+    },
+    res1,
+  );
+  assert.equal(res1.statusCode, 400);
+  assert.match(res1.body.message, /Customer name is required/i);
+  assert.equal(
+    translateMessageToArabic(res1.body.message),
+    "اسم العميل مطلوب (من حرفين إلى 100 حرف)",
+  );
+
+  // 2. Missing / invalid customerPhone
+  const res2 = createMockRes();
+  await createSale(
+    {
+      user: cashierUser,
+      headers: {},
+      body: {
+        customerName: "أحمد محمد",
+        customerPhone: "123",
+        invoiceNotes: "ملاحظة اختبار",
+        items: [validItem],
+        payments: [{ method: "cash", amount: 100 }],
+      },
+    },
+    res2,
+  );
+  assert.equal(res2.statusCode, 400);
+  assert.match(res2.body.message, /customer phone/i);
+  assert.equal(
+    translateMessageToArabic(res2.body.message),
+    "رقم هاتف العميل مطلوب وبصيغة صحيحة",
+  );
+
+  // 3. Missing invoiceNotes
+  const res3 = createMockRes();
+  await createSale(
+    {
+      user: cashierUser,
+      headers: {},
+      body: {
+        customerName: "أحمد محمد",
+        customerPhone: "01012345678",
+        invoiceNotes: "   ",
+        items: [validItem],
+        payments: [{ method: "cash", amount: 100 }],
+      },
+    },
+    res3,
+  );
+  assert.equal(res3.statusCode, 400);
+  assert.match(res3.body.message, /Invoice notes are required/i);
+  assert.equal(
+    translateMessageToArabic(res3.body.message),
+    "ملاحظات الفاتورة مطلوبة ولا يمكن تركها فارغة",
+  );
+});
+
+test("RBAC authorize middleware enforces strict role isolation", () => {
+  const runAuth = (allowedRoles, userRole) => {
+    let calledNext = false;
+    const res = createMockRes();
+    authorize(...allowedRoles)(
+      { user: { _id: "u1", role: userRole } },
+      res,
+      () => {
+        calledNext = true;
+      },
+    );
+    return { calledNext, statusCode: res.statusCode };
+  };
+
+  // Purchasing Manager: allowed on purchasing/suppliers/products, blocked on Owner-only settings
+  assert.equal(runAuth(["owner", "purchasing_manager"], "purchasing_manager").calledNext, true);
+  assert.equal(runAuth(["owner"], "purchasing_manager").statusCode, 403);
+
+  // iPhone Accessories Manager: allowed on iPhone dashboard ONLY, blocked on Android & Owner routes
+  assert.equal(
+    runAuth(["owner", "iphone_accessories_manager"], "iphone_accessories_manager").calledNext,
+    true,
+  );
+  assert.equal(
+    runAuth(["owner", "android_accessories_manager"], "iphone_accessories_manager").statusCode,
+    403,
+  );
+  assert.equal(runAuth(["owner"], "iphone_accessories_manager").statusCode, 403);
+
+  // Android Accessories Manager: allowed on Android dashboard ONLY, blocked on iPhone & Owner routes
+  assert.equal(
+    runAuth(["owner", "android_accessories_manager"], "android_accessories_manager").calledNext,
+    true,
+  );
+  assert.equal(
+    runAuth(["owner", "iphone_accessories_manager"], "android_accessories_manager").statusCode,
+    403,
+  );
+  assert.equal(runAuth(["owner"], "android_accessories_manager").statusCode, 403);
+
+  // Owner retains full access everywhere
+  assert.equal(runAuth(["owner", "purchasing_manager"], "owner").calledNext, true);
+  assert.equal(runAuth(["owner", "iphone_accessories_manager"], "owner").calledNext, true);
+  assert.equal(runAuth(["owner", "android_accessories_manager"], "owner").calledNext, true);
+  assert.equal(runAuth(["owner"], "owner").calledNext, true);
+});

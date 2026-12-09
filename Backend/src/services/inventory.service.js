@@ -139,6 +139,7 @@ const recordStockMovement = async (entry, session) => {
  */
 const receiveGroupedProductStock = async ({
   type,
+  accessoryCategory,
   name,
   brand,
   model,
@@ -204,6 +205,12 @@ const receiveGroupedProductStock = async ({
     if (notes !== undefined) {
       product.notes = notes;
     }
+    if (
+      type === "accessory" &&
+      (accessoryCategory === "iphone" || accessoryCategory === "android")
+    ) {
+      product.accessoryCategory = accessoryCategory;
+    }
     if (product.storeQuantity > 0 && !product.barcode) {
       product.barcode = generateBarcode();
     }
@@ -238,6 +245,10 @@ const receiveGroupedProductStock = async ({
         {
           name: name.trim(),
           type,
+          ...(type === "accessory" &&
+          (accessoryCategory === "iphone" || accessoryCategory === "android")
+            ? { accessoryCategory }
+            : {}),
           brand: brand.trim(),
           model: model?.trim(),
           specifications: normalizedSpecs,

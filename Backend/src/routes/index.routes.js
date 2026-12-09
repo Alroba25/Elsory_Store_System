@@ -115,6 +115,11 @@ const {
   getShiftById,
   getShiftReports,
 } = require("../controllers/shift.controllers");
+const {
+  getPurchasingDashboard,
+  getIphoneAccessoriesDashboard,
+  getAndroidAccessoriesDashboard,
+} = require("../controllers/role-dashboards.controllers");
 
 router.get("/", (req, res) => {
   res.status(200).json({
@@ -154,8 +159,18 @@ router.patch(
 );
 router.patch("/users/me", middleware, updateUserProfile);
 // Products Routes
-router.post("/products", middleware, authorize("owner"), createProduct);
-router.get("/products", middleware, authorize("owner"), getProducts);
+router.post(
+  "/products",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  createProduct,
+);
+router.get(
+  "/products",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  getProducts,
+);
 router.get(
   "/products/accessories",
   middleware,
@@ -177,7 +192,7 @@ router.get(
 router.get(
   "/products/inactive",
   middleware,
-  authorize("owner"),
+  authorize("owner", "purchasing_manager"),
   getInactiveProducts,
 );
 router.get(
@@ -192,8 +207,18 @@ router.post(
   authorize("owner"),
   allocateProductUnallocatedStock,
 );
-router.get("/products/:id", middleware, authorize("owner"), getProductById);
-router.put("/products/:id", middleware, authorize("owner"), updateProduct);
+router.get(
+  "/products/:id",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  getProductById,
+);
+router.put(
+  "/products/:id",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  updateProduct,
+);
 router.delete("/products/:id", middleware, authorize("owner"), deleteProduct);
 router.patch(
   "/products/:id/restore",
@@ -211,42 +236,102 @@ router.patch(
 router.get(
   "/products/barcode/:barcode",
   middleware,
-  authorize("owner", "cashier"),
+  authorize("owner", "purchasing_manager", "cashier"),
   getProductByBarcode,
 );
-// Suppliers Routes
-router.post("/suppliers", middleware, authorize("owner"), addSupplier);
-router.get("/suppliers", middleware, authorize("owner"), getSuppliers);
-router.get("/suppliers/:id", middleware, authorize("owner"), getSupplierById);
-router.patch("/suppliers/:id", middleware, authorize("owner"), updateSupplier);
+// Suppliers Routes (Owner & Purchasing Manager)
+router.post(
+  "/suppliers",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  addSupplier,
+);
+router.get(
+  "/suppliers",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  getSuppliers,
+);
+router.get(
+  "/suppliers/:id",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  getSupplierById,
+);
+router.patch(
+  "/suppliers/:id",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  updateSupplier,
+);
 router.patch(
   "/suppliers/status/:id",
   middleware,
-  authorize("owner"),
+  authorize("owner", "purchasing_manager"),
   updateSupplierStatus,
 );
-router.delete("/suppliers/:id", middleware, authorize("owner"), deleteSupplier);
-// Purchase Routes
-router.post("/purchase", middleware, authorize("owner"), createPurchase);
-router.get("/purchase", middleware, authorize("owner"), getPurchases);
-router.get("/purchase/:id", middleware, authorize("owner"), getPurchaseById);
+router.delete(
+  "/suppliers/:id",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  deleteSupplier,
+);
+// Purchase Routes (Owner & Purchasing Manager)
+router.post(
+  "/purchase",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  createPurchase,
+);
+router.get(
+  "/purchase",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  getPurchases,
+);
+router.get(
+  "/purchase/:id",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  getPurchaseById,
+);
 router.post(
   "/purchase/:purchaseId/items/:itemId/register-phone",
   middleware,
-  authorize("owner"),
+  authorize("owner", "purchasing_manager"),
   registerPurchasedPhone,
 );
 router.post(
   "/purchase/:purchaseId/items/:itemId/register-accessory",
   middleware,
-  authorize("owner"),
+  authorize("owner", "purchasing_manager"),
   registerPurchasedAccessory,
 );
 router.patch(
   "/purchase/:purchaseId/cancel",
   middleware,
-  authorize("owner"),
+  authorize("owner", "purchasing_manager"),
   cancelPurchase,
+);
+
+// Dedicated Role Dashboards (Strict Category & Role Isolation)
+router.get(
+  "/dashboard/purchasing",
+  middleware,
+  authorize("owner", "purchasing_manager"),
+  getPurchasingDashboard,
+);
+router.get(
+  "/dashboard/accessories/iphone",
+  middleware,
+  authorize("owner", "iphone_accessories_manager"),
+  getIphoneAccessoriesDashboard,
+);
+router.get(
+  "/dashboard/accessories/android",
+  middleware,
+  authorize("owner", "android_accessories_manager"),
+  getAndroidAccessoriesDashboard,
 );
 
 // Sales Routes

@@ -22,6 +22,7 @@ const createProduct = async (req, res) => {
     const {
       name,
       type,
+      accessoryCategory,
       brand,
       model,
       specifications = {},
@@ -64,6 +65,17 @@ const createProduct = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Type must be phone, accessory, or maintenance",
+      });
+    }
+
+    if (
+      accessoryCategory !== undefined &&
+      accessoryCategory !== "" &&
+      !["iphone", "android"].includes(accessoryCategory)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Accessory category must be iphone or android",
       });
     }
 
@@ -205,6 +217,11 @@ const createProduct = async (req, res) => {
 
         const { product, isNew } = await receiveGroupedProductStock({
           type,
+          accessoryCategory:
+            type === "accessory" &&
+            (accessoryCategory === "iphone" || accessoryCategory === "android")
+              ? accessoryCategory
+              : undefined,
           name,
           brand,
           model,
@@ -474,6 +491,7 @@ const updateProduct = async (req, res) => {
       "sellingPrice",
       "specifications",
       "notes",
+      "accessoryCategory",
     ];
 
     const updateData = {};

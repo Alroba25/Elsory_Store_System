@@ -17,12 +17,45 @@ const createSale = async (req, res) => {
     const {
       customerName,
       customerPhone,
+      invoiceNotes,
       items,
       payments = [],
       phoneSellerId,
       maintenanceSellerId,
     } = req.body || {};
     const idempotencyKey = extractIdempotencyKey(req);
+
+    if (
+      typeof customerName !== "string" ||
+      customerName.trim().length < 2 ||
+      customerName.trim().length > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer name is required (2 to 100 characters)",
+      });
+    }
+
+    if (
+      typeof customerPhone !== "string" ||
+      !/^[+\d][\d\s-]{6,29}$/.test(customerPhone.trim())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid customer phone number is required",
+      });
+    }
+
+    if (
+      typeof invoiceNotes !== "string" ||
+      !invoiceNotes.trim() ||
+      invoiceNotes.trim().length > 1000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invoice notes are required (up to 1000 characters)",
+      });
+    }
 
     if (
       phoneSellerId !== undefined &&
@@ -116,8 +149,9 @@ const createSale = async (req, res) => {
       operation: "sale",
       idempotencyKey,
       requestPayload: {
-        customerName: customerName?.trim() || "",
-        customerPhone: customerPhone?.trim() || "",
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        invoiceNotes: invoiceNotes.trim(),
         phoneSellerId: phoneSellerId ? String(phoneSellerId) : "",
         maintenanceSellerId: maintenanceSellerId ? String(maintenanceSellerId) : "",
         items,
@@ -202,6 +236,10 @@ const createSale = async (req, res) => {
             product: existingProduct._id,
             productName: existingProduct.name,
             productType: existingProduct.type,
+            ...(existingProduct.type === "accessory" &&
+            existingProduct.accessoryCategory
+              ? { accessoryCategory: existingProduct.accessoryCategory }
+              : {}),
             brand: existingProduct.brand,
             model: existingProduct.model,
             imei:
@@ -255,8 +293,9 @@ const createSale = async (req, res) => {
             {
               _id: saleId,
               invoiceNumber,
-              customerName: customerName?.trim() || "",
-              customerPhone: customerPhone?.trim() || "",
+              customerName: customerName.trim(),
+              customerPhone: customerPhone.trim(),
+              invoiceNotes: invoiceNotes.trim(),
               cashier: req.user._id,
               cashierName: req.user.name,
               ...(resolvedPhoneSeller

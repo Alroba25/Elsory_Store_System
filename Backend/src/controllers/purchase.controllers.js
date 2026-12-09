@@ -431,6 +431,7 @@ const registerPurchasedAccessory = async (req, res) => {
     const {
       sellingPrice,
       notes,
+      accessoryCategory,
       targetLocation = "store",
       allocations: rawAllocations,
     } = req.body;
@@ -545,6 +546,11 @@ const registerPurchasedAccessory = async (req, res) => {
 
         const { product: registeredProduct } = await receiveGroupedProductStock({
           type: item.productType,
+          accessoryCategory:
+            item.productType === "accessory" &&
+            (accessoryCategory === "iphone" || accessoryCategory === "android")
+              ? accessoryCategory
+              : undefined,
           name: item.productName,
           brand: item.brand,
           model: item.model,

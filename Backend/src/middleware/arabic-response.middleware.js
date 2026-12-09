@@ -222,6 +222,14 @@ const EXACT_ARABIC_MESSAGES = {
     "يجب أن تحتوي فاتورة البيع على صنف واحد على الأقل",
   "Customer name or phone has an invalid format":
     "صيغة اسم العميل أو رقم الهاتف غير صالحة",
+  "Customer name is required (2 to 100 characters)":
+    "اسم العميل مطلوب (من حرفين إلى 100 حرف)",
+  "Valid customer phone number is required":
+    "رقم هاتف العميل مطلوب وبصيغة صحيحة",
+  "Invoice notes are required (up to 1000 characters)":
+    "ملاحظات الفاتورة مطلوبة ولا يمكن تركها فارغة",
+  "Accessory category must be iphone or android":
+    "تصنيف الإكسسوار يجب أن يكون آيفون (iphone) أو أندرويد (android)",
   "Payments must be an array": "بيانات الدفع يجب أن تكون قائمة صالحة",
   "Invalid payment data": "بيانات الدفع غير صالحة",
   "Invalid or duplicated product IDs":

@@ -41,6 +41,11 @@ const saleItemSchema = new mongoose.Schema(
       required: true,
     },
 
+    accessoryCategory: {
+      type: String,
+      enum: ["iphone", "android"],
+    },
+
     brand: {
       type: String,
       required: true,
@@ -133,6 +138,13 @@ const saleSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 30,
+      default: "",
+    },
+
+    invoiceNotes: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
       default: "",
     },
 

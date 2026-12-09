@@ -47,6 +47,11 @@ const productSchema = new mongoose.Schema(
       required: [true, "Product type is required"],
     },
 
+    accessoryCategory: {
+      type: String,
+      enum: ["iphone", "android"],
+    },
+
     brand: {
       type: String,
       required: [true, "Brand is required"],
@@ -229,6 +234,7 @@ productSchema.pre("validate", function () {
 
 productSchema.index({ type: 1, isActive: 1, storeQuantity: 1 });
 productSchema.index({ type: 1, isActive: 1, warehouseQuantity: 1 });
+productSchema.index({ type: 1, accessoryCategory: 1, isActive: 1 });
 productSchema.index({ type: 1, location: 1 });
 
 module.exports = mongoose.model("Product", productSchema);

@@ -458,7 +458,10 @@ const updateUserRole = async (req, res) => {
     const { role } = req.body;
     const allowedRoles = [
       "owner",
+      "purchasing_manager",
       "cashier",
+      "iphone_accessories_manager",
+      "android_accessories_manager",
       "accessories_seller",
       "phone_seller",
       "maintenance_seller",
