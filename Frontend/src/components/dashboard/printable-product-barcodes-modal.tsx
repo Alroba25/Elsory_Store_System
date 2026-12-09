@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Printer, ScanBarcode, X } from "lucide-react";
+import { Bug, Download, Printer, ScanBarcode, X } from "lucide-react";
 import type { StoreProductItem } from "@/src/services/dashboard.service";
 import { encodeCode128Bars } from "@/src/utils/barcode";
 import { buildRepeatedCanvasPdfBlob } from "@/src/utils/pdf-builder";
@@ -35,7 +35,17 @@ export const BARCODE_LABEL_PRESETS: readonly BarcodeLabelPreset[] = [
 const LABEL_SIZE_STORAGE_KEY = "elsory_barcode_label_size";
 const ARABIC_FONT_FAMILY = "'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif";
 const MONO_FONT_FAMILY = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-const PX_PER_MM = 16; // ~406 DPI for crisp PDF export
+const PX_PER_MM = 16; // ~406 DPI for optional PDF export
+
+interface IframeDebugMetrics {
+  generatedPages: number;
+  labelBoxPx: string;
+  labelBoxMm: string;
+  barcodeBoxPx: string;
+  barcodeFillPercent: number;
+  hasTransform: boolean;
+  writingMode: string;
+}
 
 function getPresetById(id: BarcodeLabelSizeId): BarcodeLabelPreset {
   return (
@@ -81,18 +91,25 @@ function buildCode128SvgMarkup(value: string): string {
 }
 
 /**
- * Builds a browser-native vector HTML+SVG print document sized to the exact
- * physical dimensions of ONE individual thermal sticker (e.g. 40mm x 25mm).
+ * Builds a browser-native vector HTML+SVG print document for Windows thermal label printers.
  *
- * Why HTML+SVG instead of Canvas-to-JPEG PDF:
- * 1. Zero JPEG compression ringing on barcode bars — every bar is a pure vector
- *    #000000 rectangle rendered at the thermal printer's native DPI (203/300 DPI).
- * 2. Avoids Chrome PDFium's 90-degree auto-rotation & 62.5% shrink-to-fit bug
- *    on landscape thermal label stocks.
- * 3. Strictly horizontal layout with no rotation, no price, no decorative borders,
- *    and `:last-child { break-after: auto }` so no trailing blank label is emitted.
+ * CRITICAL ROOT-CAUSE FIX FOR CHROMIUM + WINDOWS THERMAL LABEL DRIVERS:
+ * 1. Do NOT set `@page { size: 40mm 25mm; }`!
+ *    Windows thermal label drivers (Xprinter / Rongta / Gprinter / TSC) define a 40x25mm
+ *    horizontal sticker as DMORIENT_PORTRAIT (40mm printhead width x 25mm feed height).
+ *    When Chromium sees `@page { size: 40mm 25mm }` (width > height), Chromium automatically
+ *    forces DMORIENT_LANDSCAPE and hides the Layout dropdown — causing the Windows thermal
+ *    driver to rotate the entire label 90 degrees and leave ~37% of the sticker blank!
+ *    Using `@page { margin: 0; }` (without forcing a landscape `size:`) keeps DMORIENT_PORTRAIT,
+ *    matches the driver's native 40x25mm horizontal sticker, and leaves Chrome's Layout
+ *    control unlocked.
+ * 2. Prevent sub-pixel blank overflow labels:
+ *    At 96 CSS DPI, 25mm = 94.49px which can round up to 95px (25.14mm) and spill onto a
+ *    blank page after every sticker. Subtracting 0.8mm from height (24.2mm) and 0.4mm from
+ *    width (39.6mm) ensures every sticker fits strictly on ONE physical label with ZERO
+ *    blank spillover labels.
  */
-function buildBarcodePrintHtmlDocument(
+export function buildBarcodePrintHtmlDocument(
   product: StoreProductItem,
   barcodeValue: string,
   preset: BarcodeLabelPreset,
@@ -102,22 +119,18 @@ function buildBarcodePrintHtmlDocument(
   const safeDigits = escapeHtml(barcodeValue.trim());
   const svgMarkup = buildCode128SvgMarkup(barcodeValue);
 
+  const safeWidthMm = Number(Math.max(20, preset.widthMm - 0.4).toFixed(2));
+  const safeHeightMm = Number(Math.max(15, preset.heightMm - 0.8).toFixed(2));
+
   const scaleH = preset.heightMm / 25;
   const storeFontPt = Math.max(6.2, Math.min(8.5, Number((6.6 * scaleH).toFixed(2))));
   const nameFontPt = Math.max(7.2, Math.min(10.5, Number((8.0 * scaleH).toFixed(2))));
   const digitsFontPt = Math.max(6.8, Math.min(9.5, Number((7.4 * scaleH).toFixed(2))));
-  const barcodeHeightMm = Number((preset.heightMm * 0.46).toFixed(2));
-  const padY = Number(Math.max(0.8, preset.heightMm * 0.036).toFixed(2));
-  const padX = Number(Math.max(0.8, preset.widthMm * 0.02).toFixed(2));
+  const barcodeHeightMm = Number((safeHeightMm * 0.47).toFixed(2));
+  const padY = Number(Math.max(0.7, safeHeightMm * 0.032).toFixed(2));
+  const padX = Number(Math.max(0.6, safeWidthMm * 0.018).toFixed(2));
 
-  const singleLabelHtml = `
-    <section class="label-page">
-      <div class="store-name">ELSORY STORE</div>
-      <div class="product-name" dir="rtl">${safeName}</div>
-      <div class="barcode-box">${svgMarkup}</div>
-      <div class="barcode-digits" dir="ltr">${safeDigits}</div>
-    </section>
-  `;
+  const singleLabelHtml = `<section class="label-page"><div class="store-name">ELSORY STORE</div><div class="product-name" dir="rtl">${safeName}</div><div class="barcode-box">${svgMarkup}</div><div class="barcode-digits" dir="ltr">${safeDigits}</div></section>`;
 
   const labelsHtml = Array.from({ length: count }, () => singleLabelHtml).join("");
 
@@ -128,7 +141,6 @@ function buildBarcodePrintHtmlDocument(
   <title>Barcode ${safeDigits}</title>
   <style>
     @page {
-      size: ${preset.widthMm}mm ${preset.heightMm}mm;
       margin: 0;
     }
 
@@ -142,18 +154,20 @@ function buildBarcodePrintHtmlDocument(
 
     html,
     body {
-      width: ${preset.widthMm}mm;
+      width: ${safeWidthMm}mm;
       margin: 0;
       padding: 0;
       background: #ffffff;
       color: #000000;
       font-family: ${ARABIC_FONT_FAMILY};
+      direction: ltr;
+      writing-mode: horizontal-tb;
       overflow-x: hidden;
     }
 
     .label-page {
-      width: ${preset.widthMm}mm;
-      height: ${preset.heightMm}mm;
+      width: ${safeWidthMm}mm;
+      height: ${safeHeightMm}mm;
       padding: ${padY}mm ${padX}mm;
       background: #ffffff;
       color: #000000;
@@ -163,10 +177,15 @@ function buildBarcodePrintHtmlDocument(
       align-items: center;
       justify-content: space-between;
       text-align: center;
-      page-break-after: always;
-      break-after: page;
+      transform: none;
+      writing-mode: horizontal-tb;
       page-break-inside: avoid;
       break-inside: avoid;
+    }
+
+    .label-page:not(:last-child) {
+      page-break-after: always;
+      break-after: page;
     }
 
     .label-page:last-child {
@@ -196,7 +215,7 @@ function buildBarcodePrintHtmlDocument(
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      padding: 0 0.5mm;
+      padding: 0 0.4mm;
     }
 
     .barcode-box {
@@ -270,10 +289,7 @@ export function Code128BarcodeSvg({
 
 /**
  * Renders a single high-resolution horizontal thermal barcode sticker sized precisely
- * to `preset` (e.g. 40mm x 25mm at ~406 DPI) for optional PDF download:
- * - Uses the 10-module ISO/IEC 15417 quiet zones already encoded inside `totalModules`
- *   (no double quiet zones) so bars remain thick and easily scannable.
- * - Strictly horizontal, crisp black on white, bold typography, NO product price.
+ * to `preset` (e.g. 40mm x 25mm at ~406 DPI) for optional PDF download.
  */
 function renderSingleBarcodeStickerCanvas(
   product: StoreProductItem,
@@ -308,7 +324,7 @@ function renderSingleBarcodeStickerCanvas(
   const headerBaselineY = padTop + headerFontSize;
   ctx.fillText("ELSORY STORE", width / 2, headerBaselineY, maxTextWidth);
 
-  // 2. Bold Product Name (RTL, single line, never overlaps barcode, NO price)
+  // 2. Bold Product Name (RTL, single line, NO price)
   const nameFontSize = Math.max(24, Math.round(34 * scale));
   ctx.fillStyle = "#000000";
   ctx.direction = "rtl";
@@ -322,7 +338,7 @@ function renderSingleBarcodeStickerCanvas(
   const digitsFontSize = Math.max(22, Math.round(30 * scale));
   const digitsBaselineY = height - padBottom;
 
-  // 4. Crisp Code 128 Barcode (totalModules ALREADY includes 10-module quiet zones on both sides)
+  // 4. Crisp Code 128C+B Barcode (totalModules ALREADY includes 10-module quiet zones on both sides)
   const { bars, totalModules } = encodeCode128Bars(barcodeValue);
   const availableWidth = width - padX * 2;
   const modulePx = availableWidth / totalModules;
@@ -390,7 +406,6 @@ export function printProductBarcodesSheet(
   product: StoreProductItem,
   customCount?: number,
 ): void {
-  // Handled by PrintableProductBarcodesModal
   void product;
   void customCount;
 }
@@ -408,6 +423,10 @@ export function PrintableProductBarcodesModal({
   const [customCount, setCustomCount] = useState<number>(defaultCount);
   const [labelSizeId, setLabelSizeId] = useState<BarcodeLabelSizeId>(() =>
     loadSavedLabelSize(),
+  );
+  const [showDebug, setShowDebug] = useState<boolean>(false);
+  const [iframeMetrics, setIframeMetrics] = useState<IframeDebugMetrics | null>(
+    null,
   );
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const printIframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -453,9 +472,41 @@ export function PrintableProductBarcodesModal({
     };
   }, [product, barcodeValue, effectiveCount, labelSizeId]);
 
+  const measurePrintIframe = useCallback(() => {
+    const doc = printIframeRef.current?.contentDocument;
+    if (!doc) return;
+    const pages = doc.querySelectorAll(".label-page");
+    const firstPage = pages[0] as HTMLElement | undefined;
+    const firstBarcode = doc.querySelector(".barcode-svg") as
+      | SVGSVGElement
+      | null;
+    if (!firstPage) return;
+
+    const pageRect = firstPage.getBoundingClientRect();
+    const barcodeRect = firstBarcode?.getBoundingClientRect();
+    const computed = doc.defaultView?.getComputedStyle(firstPage);
+    const pxPerMm = 96 / 25.4;
+
+    setIframeMetrics({
+      generatedPages: pages.length,
+      labelBoxPx: `${pageRect.width.toFixed(1)} × ${pageRect.height.toFixed(1)} px`,
+      labelBoxMm: `${(pageRect.width / pxPerMm).toFixed(2)} × ${(pageRect.height / pxPerMm).toFixed(2)} mm`,
+      barcodeBoxPx: barcodeRect
+        ? `${barcodeRect.width.toFixed(1)} × ${barcodeRect.height.toFixed(1)} px`
+        : "—",
+      barcodeFillPercent:
+        barcodeRect && pageRect.width > 0
+          ? Math.round((barcodeRect.width / pageRect.width) * 100)
+          : 0,
+      hasTransform: Boolean(computed && computed.transform !== "none"),
+      writingMode: computed?.writingMode ?? "horizontal-tb",
+    });
+  }, []);
+
   const handlePrintVector = useCallback(() => {
     const iframe = printIframeRef.current;
     if (!iframe?.contentWindow) return;
+    measurePrintIframe();
     try {
       iframe.contentWindow.focus();
       iframe.contentWindow.print();
@@ -464,7 +515,7 @@ export function PrintableProductBarcodesModal({
         window.open(pdfUrl, "_blank", "noopener,noreferrer");
       }
     }
-  }, [pdfUrl]);
+  }, [measurePrintIframe, pdfUrl]);
 
   if (!product || !barcodeValue) return null;
 
@@ -477,11 +528,22 @@ export function PrintableProductBarcodesModal({
     }
   };
 
-  // True-to-aspect on-screen preview dimensions (scaled ~6.5x for visual inspection)
-  const previewScale = 6.5;
-  const previewWidthPx = Math.round(activePreset.widthMm * previewScale);
-  const previewHeightPx = Math.round(activePreset.heightMm * previewScale);
-  const previewBarHeightPx = Math.round(previewHeightPx * 0.44);
+  // True-to-aspect on-screen preview dimensions
+  const singleScale = 6.2;
+  const singleWidthPx = Math.round(activePreset.widthMm * singleScale);
+  const singleHeightPx = Math.round(activePreset.heightMm * singleScale);
+  const singleBarHeightPx = Math.round(singleHeightPx * 0.45);
+
+  const stripCount = Math.min(3, effectiveCount);
+  const stripScale = 4.2;
+  const stripWidthPx = Math.round(activePreset.widthMm * stripScale);
+  const stripHeightPx = Math.round(activePreset.heightMm * stripScale);
+  const stripBarHeightPx = Math.round(stripHeightPx * 0.44);
+
+  const safeWidthMm = Number(Math.max(20, activePreset.widthMm - 0.4).toFixed(2));
+  const safeHeightMm = Number(
+    Math.max(15, activePreset.heightMm - 0.8).toFixed(2),
+  );
 
   return (
     <div
@@ -490,7 +552,7 @@ export function PrintableProductBarcodesModal({
       aria-modal="true"
       aria-label={`طباعة باركود المنتج ${product.name}`}
     >
-      <div className="relative my-6 w-full max-w-3xl overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl">
+      <div className="relative my-6 w-full max-w-4xl overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/80 px-6 py-4">
           <div className="flex items-center gap-2.5">
@@ -503,7 +565,7 @@ export function PrintableProductBarcodesModal({
               </h3>
               <p className="text-xs text-muted">
                 ملصق أفقي بمقاس {activePreset.widthMm}×{activePreset.heightMm} مم
-                (بدون سعر) — {effectiveCount} ملصق مستقل بدقة Vector
+                (بدون سعر، بدون تدوير) — {effectiveCount} ملصق
               </p>
             </div>
           </div>
@@ -545,6 +607,23 @@ export function PrintableProductBarcodesModal({
               />
             </div>
 
+            <button
+              type="button"
+              onClick={() => {
+                setShowDebug((prev) => !prev);
+                measurePrintIframe();
+              }}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                showDebug
+                  ? "border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                  : "border-border bg-surface text-muted hover:text-foreground"
+              }`}
+              title="عرض بيانات التشخيص الفعلية للطباعة"
+            >
+              <Bug className="h-3.5 w-3.5" />
+              <span>تشخيص</span>
+            </button>
+
             {pdfUrl ? (
               <a
                 href={pdfUrl}
@@ -576,76 +655,203 @@ export function PrintableProductBarcodesModal({
           </div>
         </div>
 
-        {/* True-to-Scale Horizontal Label Preview */}
+        {/* Preview & Driver Instructions */}
         <div className="bg-background p-6 space-y-5">
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface/60 p-6">
-            <span className="mb-3 text-[11px] font-semibold text-muted">
-              معاينة فعلية للملصق الواحد ({activePreset.widthMm}×
-              {activePreset.heightMm} مم — اتجاه أفقي)
-            </span>
-
-            <div
-              className="flex flex-col items-center justify-between overflow-hidden rounded-lg bg-white text-black shadow-md ring-1 ring-black/15"
-              style={{
-                width: `${previewWidthPx}px`,
-                height: `${previewHeightPx}px`,
-                padding: "8px 6px",
-              }}
-            >
-              <div
-                dir="ltr"
-                className="w-full truncate text-center text-[11px] font-extrabold tracking-wide text-black leading-none"
-              >
-                ELSORY STORE
-              </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* Single Individual Sticker Preview */}
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface/60 p-5">
+              <span className="mb-3 text-[11px] font-semibold text-muted">
+                معاينة ملصق واحد ({activePreset.widthMm}×{activePreset.heightMm}{" "}
+                مم — أفقي 0°)
+              </span>
 
               <div
-                dir="rtl"
-                className="w-full truncate px-1 text-center text-[13px] font-extrabold text-black leading-tight"
+                className="flex flex-col items-center justify-between overflow-hidden rounded-lg bg-white text-black shadow-md ring-1 ring-black/15"
+                style={{
+                  width: `${singleWidthPx}px`,
+                  height: `${singleHeightPx}px`,
+                  padding: "7px 5px",
+                }}
               >
-                {product.name.trim()}
-              </div>
+                <div
+                  dir="ltr"
+                  className="w-full truncate text-center text-[11px] font-extrabold tracking-wide text-black leading-none"
+                >
+                  ELSORY STORE
+                </div>
 
-              <div className="w-full">
-                <Code128BarcodeSvg
-                  value={barcodeValue}
-                  height={previewBarHeightPx}
-                />
-              </div>
+                <div
+                  dir="rtl"
+                  className="w-full truncate px-1 text-center text-[13px] font-extrabold text-black leading-tight"
+                >
+                  {product.name.trim()}
+                </div>
 
-              <div
-                dir="ltr"
-                className="w-full truncate text-center font-mono text-[12px] font-extrabold tracking-wider text-black leading-none"
-              >
-                {barcodeValue}
+                <div className="w-full">
+                  <Code128BarcodeSvg
+                    value={barcodeValue}
+                    height={singleBarHeightPx}
+                  />
+                </div>
+
+                <div
+                  dir="ltr"
+                  className="w-full truncate text-center font-mono text-[11px] font-extrabold tracking-wider text-black leading-none"
+                >
+                  {barcodeValue}
+                </div>
+              </div>
+            </div>
+
+            {/* Consecutive Labels Roll Preview */}
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface/60 p-5">
+              <span className="mb-3 text-[11px] font-semibold text-muted">
+                معاينة رول متتابع ({stripCount} من {effectiveCount} ملصق — بدون
+                ملصقات فارغة)
+              </span>
+
+              <div className="flex flex-col items-center gap-2 rounded-xl bg-amber-100/70 dark:bg-amber-950/30 p-3 ring-1 ring-amber-400/40">
+                {Array.from({ length: stripCount }, (_, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-col items-center justify-between overflow-hidden rounded-md bg-white text-black shadow-2xs ring-1 ring-black/15"
+                    style={{
+                      width: `${stripWidthPx}px`,
+                      height: `${stripHeightPx}px`,
+                      padding: "4px 4px",
+                    }}
+                  >
+                    <div
+                      dir="ltr"
+                      className="w-full truncate text-center text-[8px] font-extrabold text-black leading-none"
+                    >
+                      ELSORY STORE
+                    </div>
+                    <div
+                      dir="rtl"
+                      className="w-full truncate text-center text-[9px] font-extrabold text-black leading-tight"
+                    >
+                      {product.name.trim()}
+                    </div>
+                    <div className="w-full">
+                      <Code128BarcodeSvg
+                        value={barcodeValue}
+                        height={stripBarHeightPx}
+                      />
+                    </div>
+                    <div
+                      dir="ltr"
+                      className="w-full truncate text-center font-mono text-[8px] font-extrabold text-black leading-none"
+                    >
+                      {barcodeValue}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
-          {/* Thermal Printer Driver Guidance */}
-          <div className="rounded-xl border border-[#2563EB]/25 bg-[#2563EB]/5 px-4 py-3 text-xs text-foreground leading-relaxed">
-            <p className="font-bold text-[#2563EB] mb-1">
-              إعدادات الطابعة الحرارية الموصى بها عند الضغط على طباعة:
+          {/* Critical Windows Thermal Printer Settings */}
+          <div className="rounded-xl border border-[#2563EB]/25 bg-[#2563EB]/5 px-4 py-3 text-xs text-foreground leading-relaxed space-y-1">
+            <p className="font-bold text-[#2563EB]">
+              إعدادات نافذة الطباعة المطلوبة لمنع التدوير التلقائي من تعريف
+              الطابعة:
             </p>
             <p className="text-muted">
-              • مقاس الورق (Paper Size):{" "}
+              1) <strong className="text-foreground">الاتجاه (Layout):</strong>{" "}
+              اختر <strong className="text-foreground">عمودي (Portrait)</strong>{" "}
+              (لأن تعريف الطابعة الحرارية يعرّف الاستيكر الأفقي{" "}
+              {activePreset.widthMm}×{activePreset.heightMm} مم كـ Portrait —
+              اختيار Landscape يجعل الطابعة تدور الاستيكر 90°).
+            </p>
+            <p className="text-muted">
+              2){" "}
               <strong className="text-foreground">
-                {activePreset.widthMm}×{activePreset.heightMm} مم
+                مقاس الورق (Paper Size):
               </strong>{" "}
-              (مطابق لرول الاستيكر) • الهوامش (Margins):{" "}
-              <strong className="text-foreground">بلا (None)</strong> • الحجم
-              (Scale):{" "}
-              <strong className="text-foreground">افتراضي (100%)</strong> • بدون
-              رأس وتذييل الصفحة (Headers &amp; Footers: Off).
+              {activePreset.widthMm}×{activePreset.heightMm} مم •{" "}
+              <strong className="text-foreground">الهوامش (Margins):</strong>{" "}
+              بلا (None) •{" "}
+              <strong className="text-foreground">الحجم (Scale):</strong> افتراضي
+              (100%) • إلغاء{" "}
+              <strong className="text-foreground">Headers &amp; Footers</strong>
+              .
             </p>
           </div>
 
-          {/* Hidden Vector HTML+SVG Print Iframe */}
+          {/* Temporary Debug Panel */}
+          {showDebug ? (
+            <div
+              dir="ltr"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 font-mono text-[11px] text-foreground space-y-2"
+            >
+              <p className="font-bold text-amber-600 dark:text-amber-400">
+                Print Pipeline Debug Metrics (Live from Print Iframe DOM):
+              </p>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                <div>
+                  Selected Sticker:{" "}
+                  <strong>
+                    {activePreset.widthMm}mm × {activePreset.heightMm}mm
+                  </strong>
+                </div>
+                <div>
+                  Safe Content Box:{" "}
+                  <strong>
+                    {safeWidthMm}mm × {safeHeightMm}mm
+                  </strong>
+                </div>
+                <div>
+                  CSS @page Rule:{" "}
+                  <strong>@page &#123; margin: 0; &#125; (Driver-Native)</strong>
+                </div>
+                <div>
+                  Orientation:{" "}
+                  <strong>
+                    Horizontal (0° — transform:{" "}
+                    {iframeMetrics?.hasTransform ? "YES" : "none"}, writingMode:{" "}
+                    {iframeMetrics?.writingMode ?? "horizontal-tb"})
+                  </strong>
+                </div>
+                <div>
+                  Generated Label Pages:{" "}
+                  <strong>
+                    {iframeMetrics?.generatedPages ?? effectiveCount} (Expected:{" "}
+                    {effectiveCount})
+                  </strong>
+                </div>
+                <div>
+                  Measured Iframe Box:{" "}
+                  <strong>
+                    {iframeMetrics?.labelBoxMm ?? "—"} (
+                    {iframeMetrics?.labelBoxPx ?? "—"})
+                  </strong>
+                </div>
+                <div>
+                  Barcode SVG Width Fill:{" "}
+                  <strong>
+                    {iframeMetrics?.barcodeFillPercent ?? 0}% (
+                    {iframeMetrics?.barcodeBoxPx ?? "—"})
+                  </strong>
+                </div>
+                <div>
+                  Price Displayed: <strong>NO</strong>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Hidden Vector HTML+SVG Print Iframe (sized to actual label width so getBoundingClientRect is exact) */}
           <iframe
             ref={printIframeRef}
             srcDoc={printHtmlDoc}
+            onLoad={measurePrintIframe}
             title={`Print Barcodes ${product.name}`}
-            className="pointer-events-none fixed -left-[9999px] top-0 h-0 w-0 opacity-0"
+            style={{
+              width: `${activePreset.widthMm}mm`,
+              height: `${activePreset.heightMm}mm`,
+            }}
+            className="pointer-events-none fixed -left-[9999px] top-0 opacity-0"
           />
         </div>
       </div>
