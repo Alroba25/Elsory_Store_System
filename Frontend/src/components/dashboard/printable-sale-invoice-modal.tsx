@@ -140,7 +140,7 @@ export async function generateSaleInvoicePdfBlob(
   const cardW = width - margin * 2;
 
   // Header Banner (#111111)
-  const headerH = 190;
+  const headerH = 200;
   drawRoundedRect(ctx, margin, margin, cardW, headerH, 24);
   ctx.fillStyle = "#111111";
   ctx.fill();
@@ -150,15 +150,15 @@ export async function generateSaleInvoicePdfBlob(
   ctx.fillRect(margin + 12, margin + headerH - 5, cardW - 24, 5);
 
   // Logo Box on the Right (RTL start)
-  const logoBoxSize = 116;
-  const logoBoxX = width - margin - 36 - logoBoxSize;
+  const logoBoxSize = 148;
+  const logoBoxX = width - margin - 28 - logoBoxSize;
   const logoBoxY = margin + (headerH - logoBoxSize) / 2;
   drawRoundedRect(ctx, logoBoxX, logoBoxY, logoBoxSize, logoBoxSize, 20);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
 
   if (logoImg) {
-    const pad = 12;
+    const pad = 8;
     const maxW = logoBoxSize - pad * 2;
     const maxH = logoBoxSize - pad * 2;
     const scale = Math.min(maxW / logoImg.width, maxH / logoImg.height);
@@ -178,20 +178,20 @@ export async function generateSaleInvoicePdfBlob(
   ctx.direction = "rtl";
   ctx.textAlign = "right";
   ctx.fillStyle = "#ffffff";
-  ctx.font = "700 32px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
-  ctx.fillText("ELSORY STORE | السوري ستور", titleRightX, margin + 68);
+  ctx.font = "800 40px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
+  ctx.fillText("ELSORY STORE | السوري ستور", titleRightX, margin + 74);
 
   ctx.fillStyle = "#d1d5db";
   ctx.font = "500 20px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
   ctx.fillText(
     "للهواتف الذكية ومنتجات Apple والإكسسوارات الأصلية",
     titleRightX,
-    margin + 104,
+    margin + 114,
   );
 
   ctx.fillStyle = "#93c5fd";
   ctx.font = "700 18px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
-  ctx.fillText("• فاتورة مبيعات معتمدة", titleRightX, margin + 142);
+  ctx.fillText("• فاتورة مبيعات معتمدة", titleRightX, margin + 152);
 
   // Invoice Meta Box on Left side of Header
   const metaBoxW = 360;
@@ -697,25 +697,30 @@ export async function generateThermalReceipt80mmPdfBlob(
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, maxScratchHeight);
 
-  let y = 24;
+  let y = 10;
 
-  // 1. Store Logo (centered)
+  // 1. Store Logo (large, prominent, centered, proportional)
   if (logoImg) {
-    const maxLogoW = 112;
-    const maxLogoH = 84;
+    const maxLogoW = 280;
+    const maxLogoH = 210;
     const scale = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
     const drawW = logoImg.width * scale;
     const drawH = logoImg.height * scale;
     ctx.drawImage(logoImg, (width - drawW) / 2, y, drawW, drawH);
-    y += drawH + 14;
+    y += drawH + 8;
   }
 
-  // 2. Store Name & Subtitle (Large Bold)
-  ctx.direction = "rtl";
+  // 2. Store Name & Subtitle (Large, Bold, Prominent)
+  ctx.direction = "ltr";
   ctx.textAlign = "center";
   ctx.fillStyle = "#000000";
-  ctx.font = `800 33px ${fontFamily}`;
-  ctx.fillText("ELSORY STORE | السوري ستور", width / 2, y + 28, contentW);
+  ctx.font = `800 46px ${fontFamily}`;
+  ctx.fillText("ELSORY STORE", width / 2, y + 36, contentW);
+  y += 46;
+
+  ctx.direction = "rtl";
+  ctx.font = `800 42px ${fontFamily}`;
+  ctx.fillText("السوري ستور", width / 2, y + 34, contentW);
   y += 44;
 
   ctx.fillStyle = "#000000";
@@ -723,10 +728,10 @@ export async function generateThermalReceipt80mmPdfBlob(
   ctx.fillText(
     "للهواتف الذكية ومنتجات Apple والإكسسوارات",
     width / 2,
-    y + 18,
+    y + 16,
     contentW,
   );
-  y += 32;
+  y += 26;
 
   const drawDivider = (dashed = false, thick = false) => {
     ctx.save();
@@ -1157,26 +1162,37 @@ export function buildThermalReceipt80mmPrintHtml(sale: StoreSaleRecord): string 
       width: 66mm;
       max-width: 66mm;
       margin: 0 auto;
-      padding: 3mm 0.5mm 14mm 0.5mm;
+      padding: 1mm 0.5mm 12mm 0.5mm;
       overflow: hidden;
     }
     .header {
       text-align: center;
-      margin-bottom: 3mm;
+      margin-bottom: 1.5mm;
     }
     .logo {
       display: block;
-      margin: 0 auto 2mm auto;
-      max-width: 24mm;
-      max-height: 15mm;
+      margin: 0 auto 1.2mm auto;
+      width: auto;
+      max-width: 46mm;
+      height: auto;
+      max-height: 30mm;
       object-fit: contain;
     }
-    .store-name {
-      font-size: 13.5pt;
-      font-weight: 700;
+    .store-name-en {
+      font-size: 18pt;
+      font-weight: 800;
       color: #000000;
-      margin: 0 0 1mm 0;
-      line-height: 1.25;
+      margin: 0 0 0.5mm 0;
+      line-height: 1.08;
+      letter-spacing: 0.6px;
+      direction: ltr;
+    }
+    .store-name-ar {
+      font-size: 16.5pt;
+      font-weight: 800;
+      color: #000000;
+      margin: 0 0 0.8mm 0;
+      line-height: 1.12;
     }
     .store-sub {
       font-size: 8.5pt;
@@ -1187,7 +1203,7 @@ export function buildThermalReceipt80mmPrintHtml(sale: StoreSaleRecord): string 
     .divider-solid {
       border: 0;
       border-top: 2px solid #000000;
-      margin: 2.5mm 0;
+      margin: 1.8mm 0;
     }
     .divider-dashed {
       border: 0;
@@ -1333,7 +1349,8 @@ export function buildThermalReceipt80mmPrintHtml(sale: StoreSaleRecord): string 
   <div class="receipt">
     <div class="header">
       <img src="${escapeHtml(logoSrc)}" alt="ELSORY STORE" class="logo" />
-      <div class="store-name">ELSORY STORE | السوري ستور</div>
+      <div class="store-name-en" dir="ltr">ELSORY STORE</div>
+      <div class="store-name-ar">السوري ستور</div>
       <div class="store-sub">للهواتف الذكية ومنتجات Apple والإكسسوارات</div>
     </div>
 
@@ -1557,19 +1574,22 @@ export function PrintableSaleInvoiceModal({
             {/* Brand Header Banner */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-[#2563EB] bg-[#111111] px-6 py-5 text-white">
               <div className="flex items-center gap-4">
-                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-white p-1.5 shadow-sm">
+                <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl bg-white p-1 shadow-sm">
                   <Image
                     src="/images/elsory-logo.png"
                     alt="ELSORY STORE Logo"
                     fill
-                    sizes="64px"
+                    sizes="96px"
                     className="object-contain p-1"
                   />
                 </div>
                 <div>
-                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-                    ELSORY STORE | السوري ستور
+                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                    ELSORY STORE
                   </h2>
+                  <p className="text-lg sm:text-xl font-extrabold text-white/95 leading-snug">
+                    السوري ستور
+                  </p>
                   <p className="text-xs text-neutral-300 mt-0.5">
                     للهواتف الذكية ومنتجات Apple والإكسسوارات الأصلية
                   </p>
