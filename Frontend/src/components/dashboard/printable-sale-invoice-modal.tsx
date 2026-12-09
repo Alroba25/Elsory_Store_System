@@ -568,30 +568,31 @@ export async function generateSaleInvoicePdfBlob(
 
   cursorY += bottomBoxH + 34;
 
-  // Warranty Notice Box
-  const warrantyBoxH = 88;
-  drawRoundedRect(ctx, margin, cursorY, cardW, warrantyBoxH, 16);
-  ctx.fillStyle = "#f8fafc";
-  ctx.fill();
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  // Dynamic Invoice Notes Box (replaces hardcoded warranty message; safely omitted for legacy invoices without notes)
+  const cleanA4Notes = sale.invoiceNotes?.trim() ?? "";
+  if (cleanA4Notes) {
+    const noteLines = cleanA4Notes
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const notesBoxH = Math.max(76, 36 + noteLines.length * 32);
+    drawRoundedRect(ctx, margin, cursorY, cardW, notesBoxH, 16);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fill();
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-  ctx.direction = "rtl";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "700 20px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
-  ctx.fillText(
-    "ضمان 30 يوم من الفرع ضد عيوب الصناعة",
-    width / 2,
-    cursorY + 36,
-  );
+    ctx.direction = "rtl";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 19px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
+    noteLines.forEach((line, idx) => {
+      ctx.fillText(line, width / 2, cursorY + 38 + idx * 30, cardW - 40);
+    });
 
-  ctx.fillStyle = "#dc2626";
-  ctx.font = "700 18px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
-  ctx.fillText("غير شامل نزول نسبة البطارية", width / 2, cursorY + 68);
-
-  cursorY += warrantyBoxH + 28;
+    cursorY += notesBoxH + 28;
+  }
 
   // Footer
   ctx.strokeStyle = "#cbd5e1";
@@ -957,32 +958,27 @@ export async function generateThermalReceipt80mmPdfBlob(
 
   y += 10;
 
-  // 8. Warranty Notice Box (Large Bold Bordered)
-  const warrantyH = 92;
-  drawRoundedRect(ctx, padX, y, contentW, warrantyH, 10);
-  ctx.strokeStyle = "#000000";
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
+  // 8. Dynamic Invoice Notes Box (replaces hardcoded warranty; omitted safely for old invoices without notes)
+  const cleanThermalNotes = sale.invoiceNotes?.trim() ?? "";
+  if (cleanThermalNotes) {
+    ctx.font = `800 21px ${fontFamily}`;
+    const wrappedNoteLines = cleanThermalNotes
+      .split(/\r?\n/)
+      .flatMap((para) => wrapReceiptText(ctx, para, contentW - 24));
+    const notesH = Math.max(64, 30 + wrappedNoteLines.length * 30);
+    drawRoundedRect(ctx, padX, y, contentW, notesH, 10);
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
 
-  ctx.direction = "rtl";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#000000";
-  ctx.font = `800 22px ${fontFamily}`;
-  ctx.fillText(
-    "ضمان 30 يوم من الفرع ضد عيوب الصناعة",
-    width / 2,
-    y + 38,
-    contentW - 18,
-  );
-
-  ctx.font = `800 21px ${fontFamily}`;
-  ctx.fillText(
-    "غير شامل نزول نسبة البطارية",
-    width / 2,
-    y + 72,
-    contentW - 18,
-  );
-  y += warrantyH + 26;
+    ctx.direction = "rtl";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#000000";
+    wrappedNoteLines.forEach((line, idx) => {
+      ctx.fillText(line, width / 2, y + 34 + idx * 30, contentW - 20);
+    });
+    y += notesH + 26;
+  }
 
   // 9. Footer + Generous Bottom Cutter Feed Margin (~13mm so cutter never slices text)
   ctx.direction = "rtl";
@@ -1398,10 +1394,13 @@ export function buildThermalReceipt80mmPrintHtml(sale: StoreSaleRecord): string 
       }
     </div>
 
-    <div class="warranty-box">
-      <p class="warranty-line-1">ضمان 30 يوم من الفرع ضد عيوب الصناعة</p>
-      <p class="warranty-line-2">غير شامل نزول نسبة البطارية</p>
-    </div>
+    ${
+      sale.invoiceNotes?.trim()
+        ? `<div class="warranty-box">
+            <p class="warranty-line-1" style="white-space: pre-wrap; margin: 0;">${escapeHtml(sale.invoiceNotes.trim())}</p>
+          </div>`
+        : ""
+    }
 
     <div class="footer">
       <p class="footer-thanks">شكراً لتسوقكم من ELSORY STORE</p>
@@ -1827,15 +1826,17 @@ export function PrintableSaleInvoiceModal({
                 </div>
               </div>
 
-              {/* Warranty Notice */}
-              <div className="rounded-xl border border-border bg-background/70 px-4 py-3 text-center space-y-1">
-                <p className="text-xs sm:text-sm font-bold text-foreground">
-                  ضمان 30 يوم من الفرع ضد عيوب الصناعة
-                </p>
-                <p className="text-xs font-bold text-danger">
-                  غير شامل نزول نسبة البطارية
-                </p>
-              </div>
+              {/* Dynamic Invoice Notes (safely omitted for older invoices without notes) */}
+              {sale.invoiceNotes?.trim() ? (
+                <div className="rounded-xl border border-border bg-background/70 px-4 py-3 text-center space-y-1">
+                  <span className="block text-[11px] font-semibold text-muted">
+                    ملاحظات الفاتورة
+                  </span>
+                  <p className="whitespace-pre-wrap text-xs sm:text-sm font-bold text-foreground">
+                    {sale.invoiceNotes.trim()}
+                  </p>
+                </div>
+              ) : null}
 
               {/* Footer */}
               <div className="border-t border-dashed border-border pt-4 text-center text-xs text-muted">

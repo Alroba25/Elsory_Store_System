@@ -15,7 +15,10 @@ export interface AuthUser {
   email: string;
   role:
     | "owner"
+    | "purchasing_manager"
     | "cashier"
+    | "iphone_accessories_manager"
+    | "android_accessories_manager"
     | "accessories_seller"
     | "phone_seller"
     | "maintenance_seller"

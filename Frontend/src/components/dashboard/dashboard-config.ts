@@ -46,7 +46,10 @@ export interface RoleConfiguration {
 
 const VALID_ROLES: ReadonlySet<string> = new Set<StoreUserRole>([
   "owner",
+  "purchasing_manager",
   "cashier",
+  "iphone_accessories_manager",
+  "android_accessories_manager",
   "accessories_seller",
   "phone_seller",
   "maintenance_seller",
@@ -308,6 +311,102 @@ export const ROLE_CONFIGURATIONS: Readonly<
         label: "الهواتف المتاحة",
         description: "عرض الهواتف المتوفرة حالياً في الرصيد فقط",
         icon: CheckCircle2,
+      },
+    ],
+  },
+
+  purchasing_manager: {
+    role: "purchasing_manager",
+    titleAr: "لوحة تحكم مسؤول المشتريات والموردين",
+    badgeAr: "مسؤول المشتريات (Purchasing Manager)",
+    departmentAr: "إدارة المشتريات والموردين وإدخال المنتجات",
+    summaryAr:
+      "إدارة فواتير الشراء، تسجيل واستلام البضائع بالمخزون، إدارة الموردين، وإضافة وتعديل بيانات المنتجات.",
+    accentLabel: "إدارة المشتريات والموردين",
+    navItems: [
+      {
+        id: "overview",
+        label: "نظرة عامة على المشتريات",
+        description: "ملخص المشتريات، الموردين، والمنتجات المضافة حديثاً",
+        icon: LayoutDashboard,
+      },
+      {
+        id: "purchases",
+        label: "إدارة المشتريات",
+        description: "إنشاء فواتير الشراء واستلام الأصناف للمحل أو المخزن",
+        icon: ShoppingBag,
+      },
+      {
+        id: "suppliers",
+        label: "إدارة الموردين",
+        description: "إضافة وتعديل بيانات الموردين ومتابعة حالتهم",
+        icon: Truck,
+      },
+      {
+        id: "products",
+        label: "إدخال وإدارة المنتجات",
+        description: "إضافة منتجات جديدة وتعديل بياناتها وطباعة الباركود",
+        icon: Boxes,
+      },
+    ],
+  },
+
+  iphone_accessories_manager: {
+    role: "iphone_accessories_manager",
+    titleAr: "لوحة مسؤول إكسسوارات آيفون",
+    badgeAr: "مسؤول إكسسوارات آيفون (iPhone Accessories)",
+    departmentAr: "قسم إكسسوارات آيفون — بيانات معزولة",
+    summaryAr:
+      "متابعة كتالوج ومخزون إكسسوارات آيفون، تنبيهات انخفاض المخزون، وإحصائيات ومبيعات قسم إكسسوارات آيفون فقط.",
+    accentLabel: "إكسسوارات آيفون",
+    navItems: [
+      {
+        id: "overview",
+        label: "ملخص إكسسوارات آيفون",
+        description: "إحصائيات المخزون والمبيعات وتنبيهات النواقص لقسم آيفون",
+        icon: LayoutDashboard,
+      },
+      {
+        id: "products",
+        label: "منتجات إكسسوارات آيفون",
+        description: "استعراض والبحث في كتالوج ومخزون إكسسوارات آيفون",
+        icon: Boxes,
+      },
+      {
+        id: "sales",
+        label: "مبيعات إكسسوارات آيفون",
+        description: "سجل عمليات بيع إكسسوارات آيفون فقط",
+        icon: ReceiptText,
+      },
+    ],
+  },
+
+  android_accessories_manager: {
+    role: "android_accessories_manager",
+    titleAr: "لوحة مسؤول إكسسوارات أندرويد",
+    badgeAr: "مسؤول إكسسوارات أندرويد (Android Accessories)",
+    departmentAr: "قسم إكسسوارات أندرويد — بيانات معزولة",
+    summaryAr:
+      "متابعة كتالوج ومخزون إكسسوارات أندرويد، تنبيهات انخفاض المخزون، وإحصائيات ومبيعات قسم إكسسوارات أندرويد فقط.",
+    accentLabel: "إكسسوارات أندرويد",
+    navItems: [
+      {
+        id: "overview",
+        label: "ملخص إكسسوارات أندرويد",
+        description: "إحصائيات المخزون والمبيعات وتنبيهات النواقص لقسم أندرويد",
+        icon: LayoutDashboard,
+      },
+      {
+        id: "products",
+        label: "منتجات إكسسوارات أندرويد",
+        description: "استعراض والبحث في كتالوج ومخزون إكسسوارات أندرويد",
+        icon: Boxes,
+      },
+      {
+        id: "sales",
+        label: "مبيعات إكسسوارات أندرويد",
+        description: "سجل عمليات بيع إكسسوارات أندرويد فقط",
+        icon: ReceiptText,
       },
     ],
   },

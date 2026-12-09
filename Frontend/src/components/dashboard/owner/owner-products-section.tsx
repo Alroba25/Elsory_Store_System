@@ -26,13 +26,22 @@ import {
   restoreOwnerProduct,
   updateOwnerAccessoryStock,
   updateOwnerProduct,
+  type AccessoryCategory,
   type PhoneCondition,
   type ProductType,
   type StockLocation,
   type StoreProductItem,
 } from "@/src/services/dashboard.service";
 
-export function OwnerProductsSection() {
+interface OwnerProductsSectionProps {
+  canAdjustStock?: boolean;
+  canDeactivate?: boolean;
+}
+
+export function OwnerProductsSection({
+  canAdjustStock = true,
+  canDeactivate = true,
+}: OwnerProductsSectionProps = {}) {
   const [products, setProducts] = useState<StoreProductItem[]>([]);
   const [allActiveSnapshot, setAllActiveSnapshot] = useState<
     StoreProductItem[]
@@ -56,6 +65,9 @@ export function OwnerProductsSection() {
   // Create Product Form State
   const [newProdName, setNewProdName] = useState<string>("");
   const [newProdType, setNewProdType] = useState<ProductType>("accessory");
+  const [newProdAccessoryCategory, setNewProdAccessoryCategory] = useState<
+    "" | AccessoryCategory
+  >("iphone");
   const [newProdLocation, setNewProdLocation] =
     useState<StockLocation>("store");
   const [newProdBrand, setNewProdBrand] = useState<string>("");
@@ -210,6 +222,9 @@ export function OwnerProductsSection() {
       const { message } = await createOwnerProduct({
         name: newProdName.trim(),
         type: newProdType,
+        ...(newProdType === "accessory" && newProdAccessoryCategory
+          ? { accessoryCategory: newProdAccessoryCategory }
+          : {}),
         brand: newProdBrand.trim(),
         model: newProdModel.trim() || undefined,
         sellingPrice,
@@ -444,6 +459,27 @@ export function OwnerProductsSection() {
                 <option value="phone">هاتف (Phone)</option>
               </select>
             </div>
+
+            {newProdType === "accessory" ? (
+              <div>
+                <label className="block text-xs font-semibold text-foreground mb-1">
+                  تصنيف الإكسسوار *
+                </label>
+                <select
+                  value={newProdAccessoryCategory}
+                  onChange={(e) =>
+                    setNewProdAccessoryCategory(
+                      e.target.value as "" | AccessoryCategory,
+                    )
+                  }
+                  className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground"
+                >
+                  <option value="iphone">إكسسوارات آيفون (iPhone)</option>
+                  <option value="android">إكسسوارات أندرويد (Android)</option>
+                  <option value="">عام (غير مصنّف)</option>
+                </select>
+              </div>
+            ) : null}
 
             <div>
               <label className="block text-xs font-semibold text-foreground mb-1">
@@ -1115,7 +1151,8 @@ export function OwnerProductsSection() {
                       <span>تعديل</span>
                     </button>
 
-                    {item.isActive &&
+                    {canAdjustStock &&
+                    item.isActive &&
                     (item.type === "accessory" ||
                       item.type === "maintenance") ? (
                       <button
@@ -1146,24 +1183,26 @@ export function OwnerProductsSection() {
                       </button>
                     ) : null}
 
-                    {item.isActive ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleDeactivateProduct(item.id)}
-                        title="يتطلب أن تكون الكمية 0 لإلغاء التفعيل"
-                        className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-danger hover:bg-danger/10"
-                      >
-                        إيقاف
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void handleRestoreProduct(item.id)}
-                        className="rounded-lg bg-success/10 px-2.5 py-1.5 text-xs font-bold text-success"
-                      >
-                        استعادة
-                      </button>
-                    )}
+                    {canDeactivate ? (
+                      item.isActive ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeactivateProduct(item.id)}
+                          title="يتطلب أن تكون الكمية 0 لإلغاء التفعيل"
+                          className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-danger hover:bg-danger/10"
+                        >
+                          إيقاف
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void handleRestoreProduct(item.id)}
+                          className="rounded-lg bg-success/10 px-2.5 py-1.5 text-xs font-bold text-success"
+                        >
+                          استعادة
+                        </button>
+                      )
+                    ) : null}
                   </div>
                 </div>
               ))}

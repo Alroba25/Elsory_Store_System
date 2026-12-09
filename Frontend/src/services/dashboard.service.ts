@@ -1,9 +1,11 @@
 import type { StoreUserRole } from "@/src/components/dashboard/dashboard-config";
 import type {
+  AccessoryCategory,
   AuditCategorySummary,
   AuditSnapshotResponse,
   AuditSnapshotRow,
   CashMovementType,
+  CategoryAccessoriesDashboardData,
   CreateProductPayload,
   CreatePurchasePayload,
   CreateReturnPayload,
@@ -19,6 +21,7 @@ import type {
   PhoneLocation,
   ProductQueryParams,
   ProductType,
+  PurchasingDashboardData,
   PurchasesReportData,
   ReturnsReportData,
   SaleSellerOption,
@@ -197,10 +200,15 @@ export function normalizeProduct(raw: JsonRecord): StoreProductItem {
       ? rawLocation
       : undefined;
 
+  const rawAccCat = asString(raw.accessoryCategory);
+  const accessoryCategory: AccessoryCategory | undefined =
+    rawAccCat === "iphone" || rawAccCat === "android" ? rawAccCat : undefined;
+
   return {
     id: asString(raw._id ?? raw.id),
     name: asString(raw.name, "منتج"),
     type: normalizeProductType(raw.type),
+    accessoryCategory,
     brand: asString(raw.brand),
     model: asString(raw.model) || undefined,
     specifications: specs,
@@ -288,6 +296,7 @@ function normalizeSale(raw: JsonRecord): StoreSaleRecord {
     invoiceNumber: asString(raw.invoiceNumber),
     customerName: asString(raw.customerName),
     customerPhone: asString(raw.customerPhone),
+    invoiceNotes: asString(raw.invoiceNotes),
     cashierName:
       asString(raw.cashierName) ||
       (cashierObj ? asString(cashierObj.name) : ""),
@@ -930,6 +939,7 @@ export async function registerPurchasedAccessoryItem(
   payload: {
     sellingPrice: number;
     notes?: string;
+    accessoryCategory?: AccessoryCategory;
     targetLocation?: StockLocation;
     allocations?: Array<{ location: StockLocation; quantity: number }>;
   },
@@ -1976,5 +1986,160 @@ export async function allocateUnallocatedProductStock(
   return {
     message: asString(data.message, "تم تخصيص المخزون بنجاح"),
     product: normalizeProduct(data.product),
+  };
+}
+
+/* ============================================================================
+ * 13. DEDICATED ROLE DASHBOARDS (PURCHASING, IPHONE & ANDROID ACCESSORIES)
+ * ============================================================================ */
+
+export async function fetchPurchasingDashboard(): Promise<PurchasingDashboardData> {
+  const res = await apiRequest<JsonRecord>("/dashboard/purchasing", {
+    method: "GET",
+  });
+  const inner = isRecord(res.data) ? res.data : {};
+  const stats = isRecord(inner.stats) ? inner.stats : {};
+  const rawPurchases = Array.isArray(inner.recentPurchases)
+    ? inner.recentPurchases.filter(isRecord)
+    : [];
+  const rawProducts = Array.isArray(inner.recentProducts)
+    ? inner.recentProducts.filter(isRecord)
+    : [];
+  const rawSuppliers = Array.isArray(inner.suppliersOverview)
+    ? inner.suppliersOverview.filter(isRecord)
+    : [];
+
+  return {
+    stats: {
+      totalPurchasesCount: asNumber(stats.totalPurchasesCount, 0),
+      totalPurchasesValue: asNumber(stats.totalPurchasesValue, 0),
+      totalPaidAmount: asNumber(stats.totalPaidAmount, 0),
+      totalRemainingAmount: asNumber(stats.totalRemainingAmount, 0),
+      completedPurchasesCount: asNumber(stats.completedPurchasesCount, 0),
+      draftPurchasesCount: asNumber(stats.draftPurchasesCount, 0),
+      cancelledPurchasesCount: asNumber(stats.cancelledPurchasesCount, 0),
+      totalSuppliers: asNumber(stats.totalSuppliers, 0),
+      activeSuppliers: asNumber(stats.activeSuppliers, 0),
+      totalActiveProducts: asNumber(stats.totalActiveProducts, 0),
+      totalStoreUnits: asNumber(stats.totalStoreUnits, 0),
+      totalWarehouseUnits: asNumber(stats.totalWarehouseUnits, 0),
+      lowStockCount: asNumber(stats.lowStockCount, 0),
+    },
+    recentPurchases: rawPurchases.map((p) => {
+      const sup = isRecord(p.supplier) ? p.supplier : null;
+      return {
+        id: asString(p._id ?? p.id),
+        invoiceNumber: asString(p.invoiceNumber),
+        supplierName: sup ? asString(sup.name, "مورد") : "مورد",
+        totalAmount: asNumber(p.totalAmount, 0),
+        paidAmount: asNumber(p.paidAmount, 0),
+        remainingAmount: asNumber(p.remainingAmount, 0),
+        status: asString(p.status, "draft"),
+        createdAt: asString(p.createdAt) || undefined,
+      };
+    }),
+    recentProducts: rawProducts.map((pr) => {
+      const rawCat = asString(pr.accessoryCategory);
+      return {
+        id: asString(pr._id ?? pr.id),
+        name: asString(pr.name),
+        type: normalizeProductType(pr.type),
+        accessoryCategory:
+          rawCat === "iphone" || rawCat === "android" ? rawCat : undefined,
+        brand: asString(pr.brand),
+        model: asString(pr.model) || undefined,
+        sellingPrice: asNumber(pr.sellingPrice, 0),
+        storeQuantity: asNumber(pr.storeQuantity, 0),
+        warehouseQuantity: asNumber(pr.warehouseQuantity, 0),
+        createdAt: asString(pr.createdAt) || undefined,
+      };
+    }),
+    suppliersOverview: rawSuppliers.map((s) => ({
+      id: asString(s._id ?? s.id),
+      name: asString(s.name),
+      phone: asString(s.phone),
+      email: asString(s.email),
+      address: asString(s.address),
+      isActive: Boolean(s.isActive ?? true),
+    })),
+  };
+}
+
+export async function fetchCategoryAccessoriesDashboard(
+  category: AccessoryCategory,
+  params: {
+    name?: string;
+    brand?: string;
+    sort?: "price_asc" | "price_desc" | "newest";
+    page?: number;
+    limit?: number;
+  } = {},
+): Promise<CategoryAccessoriesDashboardData> {
+  const qs = buildQueryString({
+    name: params.name?.trim(),
+    brand: params.brand?.trim(),
+    sort: params.sort,
+    page: params.page ?? 1,
+    limit: params.limit ?? 50,
+  });
+  const res = await apiRequest<JsonRecord>(
+    `/dashboard/accessories/${category}${qs}`,
+    { method: "GET" },
+  );
+  const inner = isRecord(res.data) ? res.data : {};
+  const summary = isRecord(inner.summary) ? inner.summary : {};
+  const pagination = isRecord(inner.pagination) ? inner.pagination : {};
+  const rawLowStock = Array.isArray(inner.lowStockProducts)
+    ? inner.lowStockProducts.filter(isRecord).map(normalizeProduct)
+    : [];
+  const rawProducts = Array.isArray(inner.products)
+    ? inner.products.filter(isRecord).map(normalizeProduct)
+    : [];
+  const rawSales = Array.isArray(inner.recentSales)
+    ? inner.recentSales.filter(isRecord)
+    : [];
+
+  return {
+    category,
+    summary: {
+      totalProducts: asNumber(summary.totalProducts, 0),
+      totalStoreUnits: asNumber(summary.totalStoreUnits, 0),
+      totalWarehouseUnits: asNumber(summary.totalWarehouseUnits, 0),
+      totalAvailableUnits: asNumber(summary.totalAvailableUnits, 0),
+      lowStockCount: asNumber(summary.lowStockCount, 0),
+      totalRetailValue: asNumber(summary.totalRetailValue, 0),
+      totalSalesCount: asNumber(summary.totalSalesCount, 0),
+      totalUnitsSold: asNumber(summary.totalUnitsSold, 0),
+      totalSalesRevenue: asNumber(summary.totalSalesRevenue, 0),
+    },
+    lowStockProducts: rawLowStock,
+    products: rawProducts,
+    pagination: {
+      currentPage: asNumber(pagination.currentPage, 1),
+      totalPages: asNumber(pagination.totalPages, 1),
+      totalProducts: asNumber(pagination.totalProducts, rawProducts.length),
+    },
+    recentSales: rawSales.map((s) => {
+      const rawItems = Array.isArray(s.items) ? s.items.filter(isRecord) : [];
+      const ps = asString(s.paymentStatus);
+      return {
+        id: asString(s.id ?? s._id),
+        invoiceNumber: asString(s.invoiceNumber),
+        customerName: asString(s.customerName),
+        cashierName: asString(s.cashierName),
+        paymentStatus:
+          ps === "paid" || ps === "partially_paid" ? ps : "unpaid",
+        saleDate: asString(s.saleDate) || undefined,
+        categoryUnits: asNumber(s.categoryUnits, 0),
+        categoryRevenue: asNumber(s.categoryRevenue, 0),
+        items: rawItems.map((it) => ({
+          productName: asString(it.productName),
+          brand: asString(it.brand),
+          quantity: asNumber(it.quantity, 1),
+          unitPrice: asNumber(it.unitPrice, 0),
+          lineTotal: asNumber(it.lineTotal, 0),
+        })),
+      };
+    }),
   };
 }

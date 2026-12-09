@@ -112,6 +112,7 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [customerName, setCustomerName] = useState<string>("");
   const [customerPhone, setCustomerPhone] = useState<string>("");
+  const [invoiceNotes, setInvoiceNotes] = useState<string>("");
   const [phoneSellers, setPhoneSellers] = useState<SaleSellerOption[]>([]);
   const [maintenanceSellers, setMaintenanceSellers] = useState<
     SaleSellerOption[]
@@ -557,11 +558,27 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
       );
     }
 
+    if (customerName.trim().length < 2) {
+      toast.error("يرجى إدخال اسم العميل (حرفان على الأقل)");
+      return;
+    }
+
+    if (!/^[+\d][\d\s-]{6,29}$/.test(customerPhone.trim())) {
+      toast.error("يرجى إدخال رقم هاتف العميل بشكل صحيح");
+      return;
+    }
+
+    if (!invoiceNotes.trim()) {
+      toast.error("يرجى إدخال ملاحظات الفاتورة (إلزامي)");
+      return;
+    }
+
     setIsSubmittingSale(true);
     try {
       const { message, sale } = await createSaleInvoice({
-        customerName: customerName.trim() || undefined,
-        customerPhone: customerPhone.trim() || undefined,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        invoiceNotes: invoiceNotes.trim(),
         phoneSellerId:
           hasPhoneInCart && selectedPhoneSellerId
             ? selectedPhoneSellerId
@@ -582,6 +599,7 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
       setCart([]);
       setCustomerName("");
       setCustomerPhone("");
+      setInvoiceNotes("");
       setSelectedPhoneSellerId("");
       setSelectedMaintenanceSellerId("");
       setPaidAmountInput("");
@@ -1323,22 +1341,24 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
                     </p>
                   </div>
 
-                  {/* Customer Info */}
+                  {/* Mandatory Customer Info & Invoice Notes */}
                   <div className="space-y-3">
                     <div className="space-y-1">
                       <label
                         htmlFor="pos-customer-name"
                         className="block text-xs font-semibold text-foreground"
                       >
-                        اسم العميل (اختياري)
+                        اسم العميل <span className="text-danger">*</span>
                       </label>
                       <input
                         id="pos-customer-name"
                         type="text"
+                        required
+                        minLength={2}
                         maxLength={100}
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="اسم العميل..."
+                        placeholder="أدخل اسم العميل..."
                         className="h-10 w-full rounded-xl border border-border bg-background px-3.5 text-xs text-foreground focus:border-[#2563EB] focus:outline-none"
                       />
                     </div>
@@ -1348,16 +1368,37 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
                         htmlFor="pos-customer-phone"
                         className="block text-xs font-semibold text-foreground"
                       >
-                        رقم هاتف العميل (اختياري)
+                        رقم هاتف العميل <span className="text-danger">*</span>
                       </label>
                       <input
                         id="pos-customer-phone"
                         type="text"
+                        required
                         maxLength={30}
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
                         placeholder="01xxxxxxxxx"
                         className="h-10 w-full rounded-xl border border-border bg-background px-3.5 text-xs text-foreground focus:border-[#2563EB] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="pos-invoice-notes"
+                        className="block text-xs font-semibold text-foreground"
+                      >
+                        ملاحظات الفاتورة (تظهر أسفل الفاتورة المطبوعة){" "}
+                        <span className="text-danger">*</span>
+                      </label>
+                      <textarea
+                        id="pos-invoice-notes"
+                        required
+                        rows={3}
+                        maxLength={1000}
+                        value={invoiceNotes}
+                        onChange={(e) => setInvoiceNotes(e.target.value)}
+                        placeholder="أدخل شروط الضمان أو ملاحظات الفاتورة للعميل..."
+                        className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs text-foreground focus:border-[#2563EB] focus:outline-none resize-y"
                       />
                     </div>
 

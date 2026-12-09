@@ -172,9 +172,18 @@ export function OwnerEmployeesSection({ user }: OwnerEmployeesSectionProps) {
                           className="h-9 rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-foreground focus:border-[#2563EB] focus:outline-none disabled:opacity-50"
                         >
                           <option value="owner">owner (مالك)</option>
+                          <option value="purchasing_manager">
+                            purchasing_manager (مسؤول المشتريات)
+                          </option>
                           <option value="cashier">cashier (كاشير)</option>
+                          <option value="iphone_accessories_manager">
+                            iphone_accessories_manager (مسؤول إكسسوارات آيفون)
+                          </option>
+                          <option value="android_accessories_manager">
+                            android_accessories_manager (مسؤول إكسسوارات أندرويد)
+                          </option>
                           <option value="accessories_seller">
-                            accessories_seller (قسم الإكسسوارات)
+                            accessories_seller (قسم الإكسسوارات — قديم)
                           </option>
                           <option value="maintenance_seller">
                             maintenance_seller (قسم الصيانة)

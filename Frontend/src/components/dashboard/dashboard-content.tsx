@@ -9,10 +9,12 @@ import { ThemeToggle } from "@/src/components/auth/theme-toggle";
 import { isSupportedRole } from "@/src/components/dashboard/dashboard-config";
 import { AccessoriesDashboard } from "@/src/components/dashboard/accessories-dashboard";
 import { CashierDashboard } from "@/src/components/dashboard/cashier-dashboard";
+import { CategoryAccessoriesDashboard } from "@/src/components/dashboard/category-accessories-dashboard";
 import { GeneralDashboard } from "@/src/components/dashboard/general-dashboard";
 import { MaintenanceDashboard } from "@/src/components/dashboard/maintenance-dashboard";
 import { OwnerDashboard } from "@/src/components/dashboard/owner-dashboard";
 import { PhoneDashboard } from "@/src/components/dashboard/phone-dashboard";
+import { PurchasingManagerDashboard } from "@/src/components/dashboard/purchasing-manager-dashboard";
 
 export function DashboardContent() {
   const { user, isLoading, logout, clearUser } = useAuth();
@@ -115,8 +117,14 @@ export function DashboardContent() {
   switch (userRole) {
     case "owner":
       return <OwnerDashboard user={user} />;
+    case "purchasing_manager":
+      return <PurchasingManagerDashboard user={user} />;
     case "cashier":
       return <CashierDashboard user={user} />;
+    case "iphone_accessories_manager":
+      return <CategoryAccessoriesDashboard user={user} category="iphone" />;
+    case "android_accessories_manager":
+      return <CategoryAccessoriesDashboard user={user} category="android" />;
     case "accessories_seller":
       return <AccessoriesDashboard user={user} />;
     case "maintenance_seller":

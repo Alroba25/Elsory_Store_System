@@ -5,6 +5,7 @@ import type { StoreUserRole } from "@/src/components/dashboard/dashboard-config"
  * ============================================================================ */
 
 export type ProductType = "phone" | "accessory" | "maintenance";
+export type AccessoryCategory = "iphone" | "android";
 export type PhoneCondition = "new" | "used";
 export type PaymentMethod = "cash" | "wallet" | "instapay" | "visa";
 export type CashMovementType = "deposit" | "withdrawal";
@@ -36,6 +37,7 @@ export interface StoreProductItem {
   id: string;
   name: string;
   type: ProductType;
+  accessoryCategory?: AccessoryCategory;
   brand: string;
   model?: string;
   specifications: Record<string, unknown>;
@@ -81,6 +83,7 @@ export interface ProductQueryParams {
 export interface CreateProductPayload {
   name: string;
   type: ProductType;
+  accessoryCategory?: AccessoryCategory;
   brand: string;
   model?: string;
   specifications?: Record<string, unknown>;
@@ -98,6 +101,7 @@ export interface UpdateProductPayload {
   name?: string;
   brand?: string;
   model?: string;
+  accessoryCategory?: AccessoryCategory;
   sellingPrice?: number;
   specifications?: Record<string, unknown>;
   notes?: string;
@@ -221,6 +225,7 @@ export interface StoreSaleRecord {
   invoiceNumber: string;
   customerName: string;
   customerPhone: string;
+  invoiceNotes: string;
   cashierName: string;
   phoneSellerId?: string;
   phoneSellerName?: string;
@@ -251,8 +256,9 @@ export interface PaginatedSalesResponse {
 }
 
 export interface CreateSalePayload {
-  customerName?: string;
-  customerPhone?: string;
+  customerName: string;
+  customerPhone: string;
+  invoiceNotes: string;
   phoneSellerId?: string;
   maintenanceSellerId?: string;
   items: Array<{
@@ -684,5 +690,94 @@ export interface AuditChangedProductConflict {
   productName: string;
   snapshotQuantity: number;
   liveQuantity: number;
+}
+
+export interface PurchasingDashboardData {
+  stats: {
+    totalPurchasesCount: number;
+    totalPurchasesValue: number;
+    totalPaidAmount: number;
+    totalRemainingAmount: number;
+    completedPurchasesCount: number;
+    draftPurchasesCount: number;
+    cancelledPurchasesCount: number;
+    totalSuppliers: number;
+    activeSuppliers: number;
+    totalActiveProducts: number;
+    totalStoreUnits: number;
+    totalWarehouseUnits: number;
+    lowStockCount: number;
+  };
+  recentPurchases: Array<{
+    id: string;
+    invoiceNumber: string;
+    supplierName: string;
+    totalAmount: number;
+    paidAmount: number;
+    remainingAmount: number;
+    status: string;
+    createdAt?: string;
+  }>;
+  recentProducts: Array<{
+    id: string;
+    name: string;
+    type: ProductType;
+    accessoryCategory?: AccessoryCategory;
+    brand: string;
+    model?: string;
+    sellingPrice: number;
+    storeQuantity: number;
+    warehouseQuantity: number;
+    createdAt?: string;
+  }>;
+  suppliersOverview: Array<{
+    id: string;
+    name: string;
+    phone: string;
+    email: string;
+    address: string;
+    isActive: boolean;
+  }>;
+}
+
+export interface CategoryAccessoriesSaleRecord {
+  id: string;
+  invoiceNumber: string;
+  customerName: string;
+  cashierName: string;
+  paymentStatus: "unpaid" | "partially_paid" | "paid";
+  saleDate?: string;
+  categoryUnits: number;
+  categoryRevenue: number;
+  items: Array<{
+    productName: string;
+    brand: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
+}
+
+export interface CategoryAccessoriesDashboardData {
+  category: AccessoryCategory;
+  summary: {
+    totalProducts: number;
+    totalStoreUnits: number;
+    totalWarehouseUnits: number;
+    totalAvailableUnits: number;
+    lowStockCount: number;
+    totalRetailValue: number;
+    totalSalesCount: number;
+    totalUnitsSold: number;
+    totalSalesRevenue: number;
+  };
+  lowStockProducts: StoreProductItem[];
+  products: StoreProductItem[];
+  pagination: {
+    currentPage: number;
+    totalPages: number;
+    totalProducts: number;
+  };
+  recentSales: CategoryAccessoriesSaleRecord[];
 }
 
