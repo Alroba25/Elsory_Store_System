@@ -6,4 +6,4 @@
 **/*.tsbuildinfo
 **/coverage/
 **/dist/
-**/build/
+**/build/3

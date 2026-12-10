@@ -1437,6 +1437,7 @@ export async function fetchSalesReportForOwner(
   const rawPaymentMethods = isRecord(report.paymentMethods)
     ? report.paymentMethods
     : null;
+  const rawProfit = isRecord(report.profit) ? report.profit : null;
   const parseMethodBreakdown = (key: string): PaymentMethodReportBreakdown => {
     const entry =
       rawPaymentMethods && isRecord(rawPaymentMethods[key])
@@ -1448,6 +1449,53 @@ export async function fetchSalesReportForOwner(
       net: asNumber(entry.net, 0),
     };
   };
+
+  const profit = rawProfit
+    ? {
+        totalSoldUnits: asNumber(rawProfit.totalSoldUnits, 0),
+        totalGiftUnits: asNumber(rawProfit.totalGiftUnits, 0),
+        grossSalesExcludingGifts: asNumber(
+          rawProfit.grossSalesExcludingGifts,
+          0,
+        ),
+        discountsExcludingGifts: asNumber(
+          rawProfit.discountsExcludingGifts,
+          0,
+        ),
+        netSalesExcludingGifts: asNumber(rawProfit.netSalesExcludingGifts, 0),
+        totalCostOfGoodsSold: asNumber(rawProfit.totalCostOfGoodsSold, 0),
+        netProfit: asNumber(rawProfit.netProfit, 0),
+        profitMarginPercent: asNumber(rawProfit.profitMarginPercent, 0),
+        byType: Array.isArray(rawProfit.byType)
+          ? rawProfit.byType.filter(isRecord).map((row) => ({
+              productType: normalizeProductType(row.productType),
+              soldUnits: asNumber(row.soldUnits, 0),
+              giftUnits: asNumber(row.giftUnits, 0),
+              grossSales: asNumber(row.grossSales, 0),
+              discounts: asNumber(row.discounts, 0),
+              netSales: asNumber(row.netSales, 0),
+              totalCost: asNumber(row.totalCost, 0),
+              netProfit: asNumber(row.netProfit, 0),
+            }))
+          : [],
+        byProduct: Array.isArray(rawProfit.byProduct)
+          ? rawProfit.byProduct.filter(isRecord).map((row) => ({
+              productId: asString(row.productId),
+              productName: asString(row.productName, "منتج"),
+              productType: normalizeProductType(row.productType),
+              brand: asString(row.brand),
+              soldUnits: asNumber(row.soldUnits, 0),
+              giftUnits: asNumber(row.giftUnits, 0),
+              unitCost: asNumber(row.unitCost, 0),
+              grossSales: asNumber(row.grossSales, 0),
+              discounts: asNumber(row.discounts, 0),
+              netSales: asNumber(row.netSales, 0),
+              totalCost: asNumber(row.totalCost, 0),
+              netProfit: asNumber(row.netProfit, 0),
+            }))
+          : [],
+      }
+    : undefined;
 
   return {
     period: {
@@ -1483,6 +1531,7 @@ export async function fetchSalesReportForOwner(
     },
     netSalesAfterReturns: asNumber(report.netSalesAfterReturns, 0),
     netCashFlow: asNumber(report.netCashFlow, 0),
+    profit,
     paymentMethods: rawPaymentMethods
       ? {
           cash: parseMethodBreakdown("cash"),

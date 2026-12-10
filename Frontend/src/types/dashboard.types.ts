@@ -465,6 +465,45 @@ export interface SalesTimelinePoint {
   netCashFlow: number;
 }
 
+export interface ProfitCategoryBreakdown {
+  productType: ProductType;
+  soldUnits: number;
+  giftUnits: number;
+  grossSales: number;
+  discounts: number;
+  netSales: number;
+  totalCost: number;
+  netProfit: number;
+}
+
+export interface ProfitProductBreakdown {
+  productId: string;
+  productName: string;
+  productType: ProductType;
+  brand: string;
+  soldUnits: number;
+  giftUnits: number;
+  unitCost: number;
+  grossSales: number;
+  discounts: number;
+  netSales: number;
+  totalCost: number;
+  netProfit: number;
+}
+
+export interface SalesProfitReport {
+  totalSoldUnits: number;
+  totalGiftUnits: number;
+  grossSalesExcludingGifts: number;
+  discountsExcludingGifts: number;
+  netSalesExcludingGifts: number;
+  totalCostOfGoodsSold: number;
+  netProfit: number;
+  profitMarginPercent: number;
+  byType: ProfitCategoryBreakdown[];
+  byProduct: ProfitProductBreakdown[];
+}
+
 export interface SalesReportData {
   period: {
     from: string;
@@ -496,6 +535,7 @@ export interface SalesReportData {
   };
   netSalesAfterReturns: number;
   netCashFlow: number;
+  profit?: SalesProfitReport;
   paymentMethods?: {
     cash: PaymentMethodReportBreakdown;
     visa: PaymentMethodReportBreakdown;

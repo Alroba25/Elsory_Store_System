@@ -479,8 +479,32 @@ export function OwnerAnalyticsWorkspace({
            * ================================================================= */}
           {activeTab === "overview" ? (
             <div className="space-y-6">
-              {/* Primary 5 Executive KPI Cards */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              {/* Primary Executive KPI Cards (including Net Profit) */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                <div className="rounded-2xl border border-success/35 bg-surface p-5 shadow-2xs space-y-2">
+                  <div className="flex items-center justify-between text-xs text-muted">
+                    <span className="font-semibold text-foreground">
+                      صافي الأرباح
+                    </span>
+                    <TrendingUp className="h-4 w-4 text-success" />
+                  </div>
+                  <strong
+                    className={`block text-xl font-bold ${
+                      (salesReport.profit?.netProfit ?? 0) >= 0
+                        ? "text-success"
+                        : "text-danger"
+                    }`}
+                  >
+                    {formatEgp(salesReport.profit?.netProfit ?? 0)}
+                  </strong>
+                  <p className="text-[11px] text-muted">
+                    التكلفة:{" "}
+                    {formatEgp(salesReport.profit?.totalCostOfGoodsSold ?? 0)} •
+                    الهامش:{" "}
+                    {(salesReport.profit?.profitMarginPercent ?? 0).toFixed(1)}%
+                  </p>
+                </div>
+
                 <div className="rounded-2xl border border-border bg-surface p-5 shadow-2xs space-y-2">
                   <div className="flex items-center justify-between text-xs text-muted">
                     <span>صافي المبيعات</span>
@@ -553,6 +577,219 @@ export function OwnerAnalyticsWorkspace({
                   </p>
                 </div>
               </div>
+
+              {/* Net Profit Breakdown by Department & Sold Products */}
+              {salesReport.profit ? (
+                <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-2xs space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-sm sm:text-base font-bold text-foreground">
+                          تحليل صافي الأرباح حسب الأقسام والمنتجات المباعة
+                        </h4>
+                        <span className="rounded-md bg-success/10 px-2.5 py-0.5 text-[11px] font-bold text-success">
+                          صافي الربح: {formatEgp(salesReport.profit.netProfit)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted">
+                        المعادلة: إجمالي البيع (
+                        {formatEgp(
+                          salesReport.profit.grossSalesExcludingGifts,
+                        )}
+                        ) − الخصومات (
+                        {formatEgp(
+                          salesReport.profit.discountsExcludingGifts,
+                        )}
+                        ) − تكلفة الشراء (
+                        {formatEgp(salesReport.profit.totalCostOfGoodsSold)}) —
+                        إجمالي القطع المباعة:{" "}
+                        <strong className="text-foreground">
+                          {formatNumberAr(salesReport.profit.totalSoldUnits)}
+                        </strong>{" "}
+                        قطعة
+                        {salesReport.profit.totalGiftUnits > 0
+                          ? ` (تم استبعاد ${formatNumberAr(salesReport.profit.totalGiftUnits)} قطعة هدية من الحساب)`
+                          : " (الهدايا مستبعدة من الحساب)"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Department Breakdown Cards */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {(
+                      [
+                        { key: "phone", label: "الهواتف (Phones)" },
+                        { key: "accessory", label: "الإكسسوارات (Accessories)" },
+                        { key: "maintenance", label: "الصيانة (Maintenance)" },
+                      ] as const
+                    ).map((dept) => {
+                      const row = salesReport.profit?.byType.find(
+                        (t) => t.productType === dept.key,
+                      ) ?? {
+                        productType: dept.key,
+                        soldUnits: 0,
+                        giftUnits: 0,
+                        grossSales: 0,
+                        discounts: 0,
+                        netSales: 0,
+                        totalCost: 0,
+                        netProfit: 0,
+                      };
+                      return (
+                        <div
+                          key={dept.key}
+                          className="rounded-xl border border-border bg-background p-4 space-y-2.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-foreground">
+                              {dept.label}
+                            </span>
+                            <span className="rounded-md bg-[#2563EB]/10 px-2 py-0.5 text-[11px] font-bold text-[#2563EB]">
+                              {formatNumberAr(row.soldUnits)} قطعة
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-[11px]">
+                            <div className="rounded-lg border border-border bg-surface p-2">
+                              <span className="block text-muted">
+                                صافي البيع
+                              </span>
+                              <strong className="text-foreground">
+                                {formatEgp(row.netSales)}
+                              </strong>
+                            </div>
+                            <div className="rounded-lg border border-border bg-surface p-2">
+                              <span className="block text-muted">
+                                تكلفة الشراء
+                              </span>
+                              <strong className="text-foreground">
+                                {formatEgp(row.totalCost)}
+                              </strong>
+                            </div>
+                            <div className="rounded-lg border border-border bg-surface p-2">
+                              <span className="block text-muted">الخصومات</span>
+                              <strong className="text-foreground">
+                                {formatEgp(row.discounts)}
+                              </strong>
+                            </div>
+                            <div className="rounded-lg border border-success/30 bg-success/5 p-2">
+                              <span className="block text-muted">
+                                صافي الربح
+                              </span>
+                              <strong
+                                className={
+                                  row.netProfit >= 0
+                                    ? "text-success"
+                                    : "text-danger"
+                                }
+                              >
+                                {formatEgp(row.netProfit)}
+                              </strong>
+                            </div>
+                          </div>
+                          {row.giftUnits > 0 ? (
+                            <p className="text-[11px] text-muted">
+                              هدايا مستبعدة: {formatNumberAr(row.giftUnits)}{" "}
+                              قطعة
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Sold Products Profit Breakdown Table */}
+                  {salesReport.profit.byProduct.length > 0 ? (
+                    <div className="space-y-2.5">
+                      <h5 className="text-xs font-bold text-foreground">
+                        تفاصيل المنتجات المباعة وصافي الربح لكل صنف (
+                        {formatNumberAr(salesReport.profit.byProduct.length)}{" "}
+                        صنف)
+                      </h5>
+                      <div className="overflow-x-auto rounded-xl border border-border bg-background">
+                        <table className="w-full text-right text-xs">
+                          <thead className="border-b border-border bg-surface text-[11px] text-muted">
+                            <tr>
+                              <th className="px-3.5 py-2.5 font-semibold">
+                                المنتج
+                              </th>
+                              <th className="px-3 py-2.5 font-semibold">
+                                القسم
+                              </th>
+                              <th className="px-3 py-2.5 font-semibold">
+                                المباع
+                              </th>
+                              <th className="px-3 py-2.5 font-semibold">
+                                إجمالي البيع
+                              </th>
+                              <th className="px-3 py-2.5 font-semibold">
+                                الخصم
+                              </th>
+                              <th className="px-3 py-2.5 font-semibold">
+                                تكلفة الشراء
+                              </th>
+                              <th className="px-3.5 py-2.5 font-semibold">
+                                صافي الربح
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {salesReport.profit.byProduct.map((prod) => (
+                              <tr
+                                key={`${prod.productId}-${prod.productName}-${prod.productType}`}
+                                className="hover:bg-surface/60 transition-colors"
+                              >
+                                <td className="px-3.5 py-2.5">
+                                  <div className="font-semibold text-foreground">
+                                    {prod.productName}
+                                  </div>
+                                  <div className="text-[11px] text-muted">
+                                    {prod.brand}
+                                    {prod.giftUnits > 0
+                                      ? ` • هدايا مستبعدة: ${formatNumberAr(prod.giftUnits)}`
+                                      : ""}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2.5 text-muted">
+                                  {prod.productType === "phone"
+                                    ? "هاتف"
+                                    : prod.productType === "maintenance"
+                                      ? "صيانة"
+                                      : "إكسسوار"}
+                                </td>
+                                <td className="px-3 py-2.5 font-bold text-foreground">
+                                  {formatNumberAr(prod.soldUnits)}
+                                </td>
+                                <td className="px-3 py-2.5 text-foreground">
+                                  {formatEgp(prod.grossSales)}
+                                </td>
+                                <td className="px-3 py-2.5 text-muted">
+                                  {formatEgp(prod.discounts)}
+                                </td>
+                                <td className="px-3 py-2.5 text-foreground">
+                                  {formatEgp(prod.totalCost)}
+                                </td>
+                                <td
+                                  className={`px-3.5 py-2.5 font-bold ${
+                                    prod.netProfit >= 0
+                                      ? "text-success"
+                                      : "text-danger"
+                                  }`}
+                                >
+                                  {formatEgp(prod.netProfit)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-border bg-background/60 p-6 text-center text-xs text-muted">
+                      لا توجد منتجات مباعة (غير هدايا) خلال الفترة المحددة
+                    </div>
+                  )}
+                </section>
+              ) : null}
 
               {/* Overview Charts Grid */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

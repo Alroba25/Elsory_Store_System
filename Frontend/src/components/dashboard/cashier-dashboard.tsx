@@ -10,6 +10,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   ArrowLeftRight,
   CheckCircle2,
   Clock,
@@ -177,6 +178,22 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
   const [isMutatingShift, setIsMutatingShift] = useState<boolean>(false);
   const [lastReconciliation, setLastReconciliation] =
     useState<ShiftReconciliation | null>(null);
+  const [pendingShiftClose, setPendingShiftClose] = useState<{
+    closingCash: number;
+    extras: {
+      closingVisa?: number;
+      closingInstapay?: number;
+      closingWallet?: number;
+    };
+    discrepancies: Array<{
+      method: PaymentMethod;
+      label: string;
+      expected: number;
+      entered: number;
+      diff: number;
+      kind: "shortage" | "overage";
+    }>;
+  } | null>(null);
 
   // Day-by-Day Filters (Default = Today)
   const [salesDayMode, setSalesDayMode] = useState<DayFilterMode>("today");
@@ -950,6 +967,40 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
         currentShift.totalWalletRefunds > 0),
   );
 
+  const executeCloseShift = async (
+    closingCash: number,
+    extras: {
+      closingVisa?: number;
+      closingInstapay?: number;
+      closingWallet?: number;
+    },
+  ) => {
+    setIsMutatingShift(true);
+    try {
+      const { message, reconciliation } = await closeCashierShift(
+        closingCash,
+        extras,
+      );
+      toast.success(message);
+      setPendingShiftClose(null);
+      setClosingCashInput("");
+      setClosingVisaInput("");
+      setClosingInstapayInput("");
+      setClosingWalletInput("");
+      setCurrentShift(null);
+      setLastReconciliation(reconciliation ?? null);
+      void loadShiftHistoryAndSummary();
+    } catch (error: unknown) {
+      toast.error(
+        error instanceof DashboardApiError
+          ? error.message
+          : "تعذر إغلاق الوردية",
+      );
+    } finally {
+      setIsMutatingShift(false);
+    }
+  };
+
   const handleCloseShift = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const closingCash = Number(closingCashInput);
@@ -1003,29 +1054,115 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
       extras.closingWallet = val;
     }
 
-    setIsMutatingShift(true);
+    // Refresh current shift right before closing so discrepancy check uses exact live figures
+    let latestShift = currentShift;
     try {
-      const { message, reconciliation } = await closeCashierShift(
-        closingCash,
-        extras,
-      );
-      toast.success(message);
-      setClosingCashInput("");
-      setClosingVisaInput("");
-      setClosingInstapayInput("");
-      setClosingWalletInput("");
-      setCurrentShift(null);
-      setLastReconciliation(reconciliation ?? null);
-      void loadShiftHistoryAndSummary();
-    } catch (error: unknown) {
-      toast.error(
-        error instanceof DashboardApiError
-          ? error.message
-          : "تعذر إغلاق الوردية",
-      );
-    } finally {
-      setIsMutatingShift(false);
+      const fresh = await fetchCurrentShift();
+      if (fresh) {
+        latestShift = fresh;
+        setCurrentShift(fresh);
+      }
+    } catch {
+      // Fall back to currentShift state if refresh fails
     }
+
+    const roundMoney = (n: number) => Number(n.toFixed(2));
+    const discrepancies: Array<{
+      method: PaymentMethod;
+      label: string;
+      expected: number;
+      entered: number;
+      diff: number;
+      kind: "shortage" | "overage";
+    }> = [];
+
+    if (latestShift) {
+      const expectedCash = roundMoney(
+        latestShift.openingCash +
+          latestShift.totalCashSales -
+          latestShift.totalCashRefunds +
+          latestShift.totalDeposits -
+          latestShift.totalWithdrawals,
+      );
+      const cashDiff = roundMoney(closingCash - expectedCash);
+      if (Math.abs(cashDiff) > 0.009) {
+        discrepancies.push({
+          method: "cash",
+          label: "النقدي (Cash)",
+          expected: expectedCash,
+          entered: roundMoney(closingCash),
+          diff: cashDiff,
+          kind: cashDiff < 0 ? "shortage" : "overage",
+        });
+      }
+
+      const visaActive =
+        latestShift.totalVisaSales > 0 || latestShift.totalVisaRefunds > 0;
+      if (visaActive && extras.closingVisa !== undefined) {
+        const expectedVisa = roundMoney(
+          latestShift.totalVisaSales - latestShift.totalVisaRefunds,
+        );
+        const visaDiff = roundMoney(extras.closingVisa - expectedVisa);
+        if (Math.abs(visaDiff) > 0.009) {
+          discrepancies.push({
+            method: "visa",
+            label: "الفيزا (Visa)",
+            expected: expectedVisa,
+            entered: roundMoney(extras.closingVisa),
+            diff: visaDiff,
+            kind: visaDiff < 0 ? "shortage" : "overage",
+          });
+        }
+      }
+
+      const instapayActive =
+        latestShift.totalInstapaySales > 0 ||
+        latestShift.totalInstapayRefunds > 0;
+      if (instapayActive && extras.closingInstapay !== undefined) {
+        const expectedInstapay = roundMoney(
+          latestShift.totalInstapaySales - latestShift.totalInstapayRefunds,
+        );
+        const instapayDiff = roundMoney(
+          extras.closingInstapay - expectedInstapay,
+        );
+        if (Math.abs(instapayDiff) > 0.009) {
+          discrepancies.push({
+            method: "instapay",
+            label: "إنستا باي (InstaPay)",
+            expected: expectedInstapay,
+            entered: roundMoney(extras.closingInstapay),
+            diff: instapayDiff,
+            kind: instapayDiff < 0 ? "shortage" : "overage",
+          });
+        }
+      }
+
+      const walletActive =
+        latestShift.totalWalletSales > 0 || latestShift.totalWalletRefunds > 0;
+      if (walletActive && extras.closingWallet !== undefined) {
+        const expectedWallet = roundMoney(
+          latestShift.totalWalletSales - latestShift.totalWalletRefunds,
+        );
+        const walletDiff = roundMoney(extras.closingWallet - expectedWallet);
+        if (Math.abs(walletDiff) > 0.009) {
+          discrepancies.push({
+            method: "wallet",
+            label: "المحفظة الإلكترونية (Wallet)",
+            expected: expectedWallet,
+            entered: roundMoney(extras.closingWallet),
+            diff: walletDiff,
+            kind: walletDiff < 0 ? "shortage" : "overage",
+          });
+        }
+      }
+    }
+
+    if (discrepancies.length > 0) {
+      setPendingShiftClose({ closingCash, extras, discrepancies });
+      return;
+    }
+
+    await executeCloseShift(closingCash, extras);
   };
 
   // 5. Cash Movement Handler (type: "deposit" | "withdrawal")
@@ -3197,6 +3334,109 @@ export function CashierDashboard({ user }: CashierDashboardProps) {
           </section>
         ) : null}
       </div>
+
+      {/* Shift Close Discrepancy Confirmation Modal */}
+      {pendingShiftClose ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shift-discrepancy-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-2xl space-y-5">
+            <div className="flex items-start gap-3.5 border-b border-border pb-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-danger/30 bg-danger/10 text-danger">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h3
+                  id="shift-discrepancy-title"
+                  className="text-base font-bold text-foreground"
+                >
+                  تنبيه: يوجد فرق في إغلاق الوردية
+                </h3>
+                <p className="text-xs leading-relaxed text-muted">
+                  الأرصدة المُدخلة غير مطابقة للمتوقع في النظام. هل أنت متأكد من
+                  إغلاق الوردية وتسجيل اليوم بوجود عجز أو زيادة؟
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 max-h-72 overflow-y-auto">
+              {pendingShiftClose.discrepancies.map((item) => {
+                const isShortage = item.kind === "shortage";
+                return (
+                  <div
+                    key={item.method}
+                    className={`rounded-xl border p-3.5 text-xs space-y-2 ${
+                      isShortage
+                        ? "border-danger/35 bg-danger/5"
+                        : "border-amber-500/35 bg-amber-500/5"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-foreground">
+                        {item.label}
+                      </span>
+                      <span
+                        className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
+                          isShortage
+                            ? "bg-danger/15 text-danger"
+                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                        }`}
+                      >
+                        {isShortage ? "عجز" : "زيادة"}:{" "}
+                        {Math.abs(item.diff).toLocaleString("ar-EG")} ج.م
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px] text-muted">
+                      <div className="rounded-lg border border-border bg-background px-2.5 py-1.5">
+                        المتوقع بالنظام:{" "}
+                        <strong className="text-foreground">
+                          {item.expected.toLocaleString("ar-EG")} ج.م
+                        </strong>
+                      </div>
+                      <div className="rounded-lg border border-border bg-background px-2.5 py-1.5">
+                        المُدخل الفعلي:{" "}
+                        <strong className="text-foreground">
+                          {item.entered.toLocaleString("ar-EG")} ج.م
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 border-t border-border pt-4">
+              <button
+                type="button"
+                disabled={isMutatingShift}
+                onClick={() => setPendingShiftClose(null)}
+                className="inline-flex h-10 w-full sm:w-auto items-center justify-center rounded-xl border border-border bg-background px-5 text-xs font-bold text-foreground transition-colors hover:border-[#2563EB] disabled:opacity-50"
+              >
+                إلغاء ومراجعة
+              </button>
+              <button
+                type="button"
+                disabled={isMutatingShift}
+                onClick={() =>
+                  void executeCloseShift(
+                    pendingShiftClose.closingCash,
+                    pendingShiftClose.extras,
+                  )
+                }
+                className="inline-flex h-10 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-danger px-5 text-xs font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {isMutatingShift ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : null}
+                <span>تأكيد إغلاق الوردية</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Printable Sale Invoice Modal (PDF / Print) */}
       <PrintableSaleInvoiceModal
