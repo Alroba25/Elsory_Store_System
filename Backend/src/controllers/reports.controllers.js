@@ -3,6 +3,154 @@ const Return = require("../models/returns.model");
 const Purchase = require("../models/purchase.model");
 const { getReportDateRange } = require("../utils/reportDates");
 
+const roundMoney = (amount) => Number((Number(amount) || 0).toFixed(2));
+
+/**
+ * Computes net profit excluding gifts:
+ *   netSales = max(0, unitPrice * effectiveQty - proRatedDiscount)
+ *   totalCost = unitCost * effectiveQty
+ *   netProfit = netSales - totalCost
+ * Gifts (item.isGift or sale.isGift) are completely excluded from revenue,
+ * cost, and net profit, and tracked only in giftUnits for transparency.
+ */
+const computeSalesProfitReport = (itemRows = []) => {
+  const typeOrder = ["phone", "accessory", "maintenance"];
+  const byTypeMap = new Map(
+    typeOrder.map((productType) => [
+      productType,
+      {
+        productType,
+        soldUnits: 0,
+        giftUnits: 0,
+        grossSales: 0,
+        discounts: 0,
+        netSales: 0,
+        totalCost: 0,
+        netProfit: 0,
+      },
+    ]),
+  );
+  const byProductMap = new Map();
+
+  let totalSoldUnits = 0;
+  let totalGiftUnits = 0;
+  let grossSalesExcludingGifts = 0;
+  let discountsExcludingGifts = 0;
+  let netSalesExcludingGifts = 0;
+  let totalCostOfGoodsSold = 0;
+
+  for (const row of itemRows) {
+    const productType = typeOrder.includes(row.productType)
+      ? row.productType
+      : "accessory";
+    const quantity = Math.max(0, Number(row.quantity) || 0);
+    const returnedQuantity = Math.min(
+      quantity,
+      Math.max(0, Number(row.returnedQuantity) || 0),
+    );
+    const effectiveQuantity = Math.max(0, quantity - returnedQuantity);
+    if (effectiveQuantity <= 0) continue;
+
+    const isGift = Boolean(row.isGift || row.saleIsGift);
+    const typeBucket = byTypeMap.get(productType);
+    const productId = row.productId ? String(row.productId) : "";
+    const productName = String(row.productName || "منتج");
+    const brand = String(row.brand || "");
+    const productKey = `${productId}|${productName}|${productType}|${brand}`;
+
+    if (!byProductMap.has(productKey)) {
+      byProductMap.set(productKey, {
+        productId,
+        productName,
+        productType,
+        brand,
+        soldUnits: 0,
+        giftUnits: 0,
+        unitCost: 0,
+        grossSales: 0,
+        discounts: 0,
+        netSales: 0,
+        totalCost: 0,
+        netProfit: 0,
+      });
+    }
+    const prodBucket = byProductMap.get(productKey);
+
+    if (isGift) {
+      totalGiftUnits += effectiveQuantity;
+      typeBucket.giftUnits += effectiveQuantity;
+      prodBucket.giftUnits += effectiveQuantity;
+      continue;
+    }
+
+    const unitPrice = Math.max(0, Number(row.unitPrice) || 0);
+    const resolvedUnitCost =
+      typeof row.unitCost === "number" &&
+      Number.isFinite(row.unitCost) &&
+      row.unitCost >= 0
+        ? row.unitCost
+        : Math.max(0, Number(row.productCostPrice) || 0);
+    const rawDiscount = Math.max(0, Number(row.discountAmount) || 0);
+    const effectiveDiscount =
+      quantity > 0
+        ? roundMoney((rawDiscount * effectiveQuantity) / quantity)
+        : 0;
+
+    const gross = roundMoney(unitPrice * effectiveQuantity);
+    const discount = roundMoney(Math.min(gross, effectiveDiscount));
+    const net = roundMoney(Math.max(0, gross - discount));
+    const cost = roundMoney(resolvedUnitCost * effectiveQuantity);
+    const profit = roundMoney(net - cost);
+
+    totalSoldUnits += effectiveQuantity;
+    grossSalesExcludingGifts = roundMoney(grossSalesExcludingGifts + gross);
+    discountsExcludingGifts = roundMoney(discountsExcludingGifts + discount);
+    netSalesExcludingGifts = roundMoney(netSalesExcludingGifts + net);
+    totalCostOfGoodsSold = roundMoney(totalCostOfGoodsSold + cost);
+
+    typeBucket.soldUnits += effectiveQuantity;
+    typeBucket.grossSales = roundMoney(typeBucket.grossSales + gross);
+    typeBucket.discounts = roundMoney(typeBucket.discounts + discount);
+    typeBucket.netSales = roundMoney(typeBucket.netSales + net);
+    typeBucket.totalCost = roundMoney(typeBucket.totalCost + cost);
+    typeBucket.netProfit = roundMoney(typeBucket.netProfit + profit);
+
+    prodBucket.soldUnits += effectiveQuantity;
+    prodBucket.grossSales = roundMoney(prodBucket.grossSales + gross);
+    prodBucket.discounts = roundMoney(prodBucket.discounts + discount);
+    prodBucket.netSales = roundMoney(prodBucket.netSales + net);
+    prodBucket.totalCost = roundMoney(prodBucket.totalCost + cost);
+    prodBucket.netProfit = roundMoney(prodBucket.netProfit + profit);
+    prodBucket.unitCost =
+      prodBucket.soldUnits > 0
+        ? roundMoney(prodBucket.totalCost / prodBucket.soldUnits)
+        : 0;
+  }
+
+  const netProfit = roundMoney(netSalesExcludingGifts - totalCostOfGoodsSold);
+  const profitMarginPercent =
+    netSalesExcludingGifts > 0
+      ? roundMoney((netProfit / netSalesExcludingGifts) * 100)
+      : 0;
+
+  const byProduct = Array.from(byProductMap.values())
+    .filter((p) => p.soldUnits > 0 || p.giftUnits > 0)
+    .sort((a, b) => b.netProfit - a.netProfit || b.soldUnits - a.soldUnits);
+
+  return {
+    totalSoldUnits,
+    totalGiftUnits,
+    grossSalesExcludingGifts,
+    discountsExcludingGifts,
+    netSalesExcludingGifts,
+    totalCostOfGoodsSold,
+    netProfit,
+    profitMarginPercent,
+    byType: typeOrder.map((t) => byTypeMap.get(t)),
+    byProduct,
+  };
+};
+
 const invalidDateRange = (res) =>
   res.status(400).json({
     success: false,
@@ -50,6 +198,7 @@ const getSalesReport = async (req, res) => {
       dailyRefundsRows,
       salesByMethodRows,
       refundsByMethodRows,
+      soldItemsForProfitRows,
     ] = await Promise.all([
       Sale.aggregate([
         { $match: saleFilter },
@@ -262,6 +411,37 @@ const getSalesReport = async (req, res) => {
           },
         },
       ]),
+      Sale.aggregate([
+        { $match: saleFilter },
+        { $unwind: "$items" },
+        {
+          $lookup: {
+            from: "products",
+            localField: "items.product",
+            foreignField: "_id",
+            pipeline: [{ $project: { costPrice: 1 } }],
+            as: "productDoc",
+          },
+        },
+        {
+          $project: {
+            saleIsGift: { $ifNull: ["$isGift", false] },
+            productId: "$items.product",
+            productName: "$items.productName",
+            productType: "$items.productType",
+            brand: { $ifNull: ["$items.brand", ""] },
+            quantity: { $ifNull: ["$items.quantity", 0] },
+            returnedQuantity: { $ifNull: ["$items.returnedQuantity", 0] },
+            unitPrice: { $ifNull: ["$items.unitPrice", 0] },
+            unitCost: "$items.unitCost",
+            productCostPrice: {
+              $ifNull: [{ $arrayElemAt: ["$productDoc.costPrice", 0] }, 0],
+            },
+            discountAmount: { $ifNull: ["$items.discountAmount", 0] },
+            isGift: { $ifNull: ["$items.isGift", false] },
+          },
+        },
+      ]),
     ]);
 
     const salesData = sales[0] || {
@@ -366,6 +546,8 @@ const getSalesReport = async (req, res) => {
       );
     }
 
+    const profit = computeSalesProfitReport(soldItemsForProfitRows);
+
     return res.status(200).json({
       success: true,
       period: {
@@ -402,6 +584,7 @@ const getSalesReport = async (req, res) => {
           salesData.netSales - returnsData.totalReturnedAmount,
         netCashFlow:
           salesData.collectedAmount - refundsData.actualRefundedAmount,
+        profit,
         paymentMethods,
         timeline,
       },
@@ -592,6 +775,8 @@ const getPurchasesReport = async (req, res) => {
         totalPaid: row.totalPaid || 0,
         totalRemaining: row.totalRemaining || 0,
       }));
+
+    const profit = computeSalesProfitReport(soldItemsForProfitRows);
 
     return res.status(200).json({
       success: true,
@@ -831,6 +1016,8 @@ const getReturnsReport = async (req, res) => {
       a.date.localeCompare(b.date),
     );
 
+    const profit = computeSalesProfitReport(soldItemsForProfitRows);
+
     return res.status(200).json({
       success: true,
       period: {
@@ -866,4 +1053,5 @@ module.exports = {
   getSalesReport,
   getPurchasesReport,
   getReturnsReport,
+  computeSalesProfitReport,
 };

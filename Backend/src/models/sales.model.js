@@ -97,6 +97,11 @@ const saleItemSchema = new mongoose.Schema(
       min: 0,
     },
 
+    unitCost: {
+      type: Number,
+      min: 0,
+    },
+
     discountAmount: {
       type: Number,
       default: 0,

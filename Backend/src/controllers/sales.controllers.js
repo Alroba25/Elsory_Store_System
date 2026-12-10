@@ -248,6 +248,12 @@ const createSale = async (req, res) => {
                 : undefined,
             quantity,
             unitPrice: existingProduct.sellingPrice,
+            unitCost:
+              typeof existingProduct.costPrice === "number" &&
+              Number.isFinite(existingProduct.costPrice) &&
+              existingProduct.costPrice >= 0
+                ? existingProduct.costPrice
+                : 0,
             discountAmount: finalDiscount,
             isGift,
           });

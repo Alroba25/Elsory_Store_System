@@ -11,6 +11,9 @@ const {
   registerPurchasedAccessory,
 } = require("../src/controllers/purchase.controllers");
 const {
+  computeSalesProfitReport,
+} = require("../src/controllers/reports.controllers");
+const {
   translateMessageToArabic,
 } = require("../src/middleware/arabic-response.middleware");
 
@@ -356,4 +359,89 @@ test("registerPurchasedAccessory rejects invalid accessoryCategory", async () =>
   );
   assert.equal(res.statusCode, 400);
   assert.equal(res.body.message, "Accessory category must be iphone or android");
+});
+
+test("computeSalesProfitReport deducts cost and discounts, excludes gifts, and accounts for returns across all product types", () => {
+  const report = computeSalesProfitReport([
+    // 1. Phone sold with discount
+    {
+      productId: "p1",
+      productName: "iPhone 15 Pro",
+      productType: "phone",
+      brand: "Apple",
+      quantity: 1,
+      returnedQuantity: 0,
+      unitPrice: 50000,
+      unitCost: 42000,
+      discountAmount: 1000,
+      isGift: false,
+      saleIsGift: false,
+    },
+    // 2. Accessories sold (3 units, 1 returned -> 2 effective units, pro-rated discount)
+    {
+      productId: "p2",
+      productName: "Anker 20W Charger",
+      productType: "accessory",
+      brand: "Anker",
+      quantity: 3,
+      returnedQuantity: 1,
+      unitPrice: 500,
+      productCostPrice: 300, // legacy fallback (no unitCost)
+      discountAmount: 150, // 50 per unit -> 100 for 2 effective units
+      isGift: false,
+      saleIsGift: false,
+    },
+    // 3. Maintenance item sold
+    {
+      productId: "p3",
+      productName: "Screen Replacement",
+      productType: "maintenance",
+      brand: "OEM",
+      quantity: 2,
+      returnedQuantity: 0,
+      unitPrice: 1500,
+      unitCost: 900,
+      discountAmount: 0,
+      isGift: false,
+      saleIsGift: false,
+    },
+    // 4. Gift item (MUST NOT be counted in sales, cost, or net profit)
+    {
+      productId: "p4",
+      productName: "Free Screen Protector",
+      productType: "accessory",
+      brand: "Generic",
+      quantity: 2,
+      returnedQuantity: 0,
+      unitPrice: 200,
+      unitCost: 50,
+      discountAmount: 400,
+      isGift: true,
+      saleIsGift: false,
+    },
+  ]);
+
+  // Effective sold units: 1 phone + 2 accessories + 2 maintenance = 5
+  assert.equal(report.totalSoldUnits, 5);
+  assert.equal(report.totalGiftUnits, 2);
+
+  // Gross: 50000 + 1000 + 3000 = 54000
+  assert.equal(report.grossSalesExcludingGifts, 54000);
+  // Discounts: 1000 + 100 + 0 = 1100
+  assert.equal(report.discountsExcludingGifts, 1100);
+  // Net sales: 54000 - 1100 = 52900
+  assert.equal(report.netSalesExcludingGifts, 52900);
+  // Cost: 42000 + 600 + 1800 = 44400
+  assert.equal(report.totalCostOfGoodsSold, 44400);
+  // Net profit: 52900 - 44400 = 8500
+  assert.equal(report.netProfit, 8500);
+
+  const phoneBucket = report.byType.find((t) => t.productType === "phone");
+  const accBucket = report.byType.find((t) => t.productType === "accessory");
+  const maintBucket = report.byType.find((t) => t.productType === "maintenance");
+
+  assert.equal(phoneBucket.netProfit, 7000); // 50000 - 1000 - 42000
+  assert.equal(accBucket.netProfit, 300); // 1000 - 100 - 600 (gift excluded)
+  assert.equal(accBucket.giftUnits, 2);
+  assert.equal(maintBucket.netProfit, 1200); // 3000 - 1800
 });
