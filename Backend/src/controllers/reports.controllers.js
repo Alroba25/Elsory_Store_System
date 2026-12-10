@@ -419,7 +419,6 @@ const getSalesReport = async (req, res) => {
             from: "products",
             localField: "items.product",
             foreignField: "_id",
-            pipeline: [{ $project: { costPrice: 1 } }],
             as: "productDoc",
           },
         },
@@ -776,8 +775,6 @@ const getPurchasesReport = async (req, res) => {
         totalRemaining: row.totalRemaining || 0,
       }));
 
-    const profit = computeSalesProfitReport(soldItemsForProfitRows);
-
     return res.status(200).json({
       success: true,
       period: { from, to, timeZone: range.timeZone },
@@ -1015,8 +1012,6 @@ const getReturnsReport = async (req, res) => {
     const timeline = Array.from(timelineMap.values()).sort((a, b) =>
       a.date.localeCompare(b.date),
     );
-
-    const profit = computeSalesProfitReport(soldItemsForProfitRows);
 
     return res.status(200).json({
       success: true,
