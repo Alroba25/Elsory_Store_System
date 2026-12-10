@@ -1006,11 +1006,18 @@ export async function downloadAnalyticsReportPdf(params: {
     metaSubtext: `تاريخ الإصدار: ${fmtDateTimeAr()}`,
   });
 
-  // 5 Executive KPI Cards
+  // Executive KPI Cards (including Net Profit)
+  const profit = salesReport.profit;
   y = drawInfoCardRow(
     p1.ctx,
     y,
     [
+      {
+        label: "صافي الأرباح",
+        value: fmtEgp(profit?.netProfit ?? 0),
+        subtext: `الهامش: ${(profit?.profitMarginPercent ?? 0).toFixed(1)}% • بدون الهدايا`,
+        accentColor: (profit?.netProfit ?? 0) >= 0 ? "#10b981" : "#ef4444",
+      },
       {
         label: "صافي المبيعات",
         value: fmtEgp(salesReport.sales.netSales),
@@ -1030,16 +1037,10 @@ export async function downloadAnalyticsReportPdf(params: {
         accentColor: "#ef4444",
       },
       {
-        label: "بعد المرتجعات",
-        value: fmtEgp(salesReport.netSalesAfterReturns),
-        subtext: "صافي المبيعات الفعلي",
-        accentColor: "#2563EB",
-      },
-      {
         label: "صافي التدفق النقدي",
         value: fmtEgp(salesReport.netCashFlow),
         subtext: "المحصّل - المسترد",
-        accentColor: "#10b981",
+        accentColor: "#2563EB",
       },
     ],
     112,
@@ -1051,9 +1052,9 @@ export async function downloadAnalyticsReportPdf(params: {
     MARGIN,
     y,
     CONTENT_W,
-    430,
-    "ملخص الحركة المالية للمحل خلال الفترة",
-    "مقارنة المبيعات والتحصيل والمشتريات والمرتجعات وصافي التدفق النقدي",
+    460,
+    "ملخص الحركة المالية وصافي الأرباح خلال الفترة",
+    "مقارنة المبيعات والتكلفة وصافي الأرباح والتحصيل والمشتريات والمرتجعات",
     [
       {
         label: "إجمالي المبيعات (قبل الخصم)",
@@ -1066,9 +1067,19 @@ export async function downloadAnalyticsReportPdf(params: {
         color: "#2563EB",
       },
       {
+        label: "تكلفة البضاعة المباعة (سعر الشراء)",
+        value: profit?.totalCostOfGoodsSold ?? 0,
+        color: "#f59e0b",
+      },
+      {
+        label: "صافي الأرباح (بعد الخصم وبدون الهدايا)",
+        value: Math.max(0, profit?.netProfit ?? 0),
+        color: "#10b981",
+      },
+      {
         label: "المبالغ المحصّلة فعلياً",
         value: salesReport.sales.collectedAmount,
-        color: "#10b981",
+        color: "#16a34a",
       },
       {
         label: "إجمالي فواتير المشتريات",
@@ -1080,15 +1091,10 @@ export async function downloadAnalyticsReportPdf(params: {
         value: returnsReport.report.totalRefundAmount,
         color: "#ef4444",
       },
-      {
-        label: "صافي التدفق النقدي للمبيعات",
-        value: salesReport.netCashFlow,
-        color: "#0ea5e9",
-      },
     ],
     fmtEgp,
   );
-  y += 452;
+  y += 480;
 
   // Side-by-side Donut Charts
   const halfGap = 20;
@@ -1346,7 +1352,213 @@ export async function downloadAnalyticsReportPdf(params: {
   });
 
   // =========================================================================
-  // PAGE 3+ (if timeline has rows): Daily Financial Table
+  // PAGE 3+ (if profit data exists): Net Profit Breakdown by Department & Products
+  // =========================================================================
+  if (profit) {
+    let profitPage = createBlankPage();
+    pages.push(profitPage);
+    let yp = drawStoreHeader(profitPage.ctx, logoImg, {
+      badgeText: "تحليل صافي الأرباح حسب الأقسام والمنتجات المباعة",
+      metaLabel: "فترة التقرير",
+      metaValue: periodText,
+      metaValueLtr: true,
+      metaSubtext: "",
+      compact: true,
+    });
+
+    yp = drawInfoCardRow(
+      profitPage.ctx,
+      yp,
+      [
+        {
+          label: "صافي الأرباح",
+          value: fmtEgp(profit.netProfit),
+          subtext: `هامش الربح: ${profit.profitMarginPercent.toFixed(1)}%`,
+          accentColor: profit.netProfit >= 0 ? "#10b981" : "#ef4444",
+        },
+        {
+          label: "صافي المبيعات (بدون الهدايا)",
+          value: fmtEgp(profit.netSalesExcludingGifts),
+          subtext: `الخصومات: ${fmtEgp(profit.discountsExcludingGifts)}`,
+          accentColor: "#2563EB",
+        },
+        {
+          label: "تكلفة البضاعة المباعة",
+          value: fmtEgp(profit.totalCostOfGoodsSold),
+          subtext: "إجمالي سعر الشراء للمبيعات",
+          accentColor: "#f59e0b",
+        },
+        {
+          label: "إجمالي القطع المباعة",
+          value: `${fmtNum(profit.totalSoldUnits)} قطعة`,
+          subtext:
+            profit.totalGiftUnits > 0
+              ? `هدايا مستبعدة: ${fmtNum(profit.totalGiftUnits)} قطعة`
+              : "الهدايا مستبعدة من الحساب",
+          accentColor: "#0f172a",
+        },
+      ],
+      108,
+    );
+
+    const phoneProfit = profit.byType.find((t) => t.productType === "phone");
+    const accProfit = profit.byType.find((t) => t.productType === "accessory");
+    const maintProfit = profit.byType.find(
+      (t) => t.productType === "maintenance",
+    );
+
+    drawHorizontalBarsBox(
+      profitPage.ctx,
+      MARGIN,
+      yp,
+      CONTENT_W,
+      280,
+      "صافي الأرباح حسب القسم (بدون الهدايا)",
+      "مقارنة صافي الربح المحقق من الهواتف والإكسسوارات والصيانة",
+      [
+        {
+          label: `الهواتف (${fmtNum(phoneProfit?.soldUnits ?? 0)} قطعة)`,
+          value: Math.max(0, phoneProfit?.netProfit ?? 0),
+          color: "#2563EB",
+        },
+        {
+          label: `الإكسسوارات (${fmtNum(accProfit?.soldUnits ?? 0)} قطعة)`,
+          value: Math.max(0, accProfit?.netProfit ?? 0),
+          color: "#10b981",
+        },
+        {
+          label: `الصيانة (${fmtNum(maintProfit?.soldUnits ?? 0)} قطعة)`,
+          value: Math.max(0, maintProfit?.netProfit ?? 0),
+          color: "#7c3aed",
+        },
+      ],
+      fmtEgp,
+    );
+    yp += 302;
+
+    if (profit.byProduct.length > 0) {
+      yp = drawSectionHeading(
+        profitPage.ctx,
+        yp,
+        `تفاصيل صافي الربح لكل منتج مباع (${fmtNum(profit.byProduct.length)} صنف)`,
+        "صافي الربح = إجمالي البيع − الخصم − تكلفة الشراء (مع استبعاد الهدايا)",
+      );
+
+      const drawProfitTableHeader = (
+        ctx: CanvasRenderingContext2D,
+        topY: number,
+      ) => {
+        drawRoundedRect(ctx, MARGIN, topY, CONTENT_W, 44, 12);
+        ctx.fillStyle = "#111111";
+        ctx.fill();
+        ctx.direction = "rtl";
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `700 14px ${FONT_FAMILY}`;
+        ctx.fillText("المنتج", PAGE_W - MARGIN - 16, topY + 28);
+        ctx.fillText("القسم", PAGE_W - MARGIN - 310, topY + 28);
+        ctx.fillText("المباع", PAGE_W - MARGIN - 420, topY + 28);
+        ctx.fillText("إجمالي البيع", PAGE_W - MARGIN - 510, topY + 28);
+        ctx.fillText("الخصم", PAGE_W - MARGIN - 675, topY + 28);
+        ctx.fillText("التكلفة", PAGE_W - MARGIN - 815, topY + 28);
+        ctx.fillText("صافي الربح", PAGE_W - MARGIN - 965, topY + 28);
+        return topY + 52;
+      };
+
+      yp = drawProfitTableHeader(profitPage.ctx, yp);
+      const pRowH = 44;
+
+      profit.byProduct.forEach((prod, idx) => {
+        if (yp + pRowH > PAGE_H - 95) {
+          profitPage = createBlankPage();
+          pages.push(profitPage);
+          yp = drawStoreHeader(profitPage.ctx, logoImg, {
+            badgeText: "تابع تفاصيل صافي الربح لكل منتج",
+            metaLabel: "فترة التقرير",
+            metaValue: periodText,
+            metaValueLtr: true,
+            metaSubtext: "",
+            compact: true,
+          });
+          yp = drawProfitTableHeader(profitPage.ctx, yp);
+        }
+
+        const ctx = profitPage.ctx;
+        if (idx % 2 === 1) {
+          drawRoundedRect(ctx, MARGIN, yp, CONTENT_W, pRowH - 4, 8);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fill();
+        }
+
+        ctx.direction = "rtl";
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#0f172a";
+        ctx.font = `700 13px ${FONT_FAMILY}`;
+        ctx.fillText(
+          prod.brand ? `${prod.productName} (${prod.brand})` : prod.productName,
+          PAGE_W - MARGIN - 16,
+          yp + 26,
+          280,
+        );
+
+        ctx.fillStyle = "#475569";
+        ctx.font = `600 13px ${FONT_FAMILY}`;
+        ctx.fillText(
+          PRODUCT_TYPE_SINGLE_AR[prod.productType] ?? "إكسسوار",
+          PAGE_W - MARGIN - 310,
+          yp + 26,
+          95,
+        );
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = `700 13px ${FONT_FAMILY}`;
+        ctx.fillText(
+          fmtNum(prod.soldUnits),
+          PAGE_W - MARGIN - 420,
+          yp + 26,
+          75,
+        );
+
+        ctx.font = `600 13px ${FONT_FAMILY}`;
+        ctx.fillText(
+          fmtEgp(prod.grossSales),
+          PAGE_W - MARGIN - 510,
+          yp + 26,
+          150,
+        );
+
+        ctx.fillStyle = "#64748b";
+        ctx.fillText(
+          fmtEgp(prod.discounts),
+          PAGE_W - MARGIN - 675,
+          yp + 26,
+          125,
+        );
+
+        ctx.fillStyle = "#0f172a";
+        ctx.fillText(
+          fmtEgp(prod.totalCost),
+          PAGE_W - MARGIN - 815,
+          yp + 26,
+          135,
+        );
+
+        ctx.fillStyle = prod.netProfit >= 0 ? "#10b981" : "#ef4444";
+        ctx.font = `700 13px ${FONT_FAMILY}`;
+        ctx.fillText(
+          fmtEgp(prod.netProfit),
+          PAGE_W - MARGIN - 965,
+          yp + 26,
+          145,
+        );
+
+        yp += pRowH;
+      });
+    }
+  }
+
+  // =========================================================================
+  // PAGE 4+ (if timeline has rows): Daily Financial Table
   // =========================================================================
   if (salesReport.timeline.length > 0) {
     let activePage = createBlankPage();

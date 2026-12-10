@@ -795,7 +795,7 @@ export function OwnerAnalyticsWorkspace({
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <HorizontalComparisonChart
                   title="ملخص الحركة المالية للمحل خلال الفترة"
-                  subtitle="مقارنة المبيعات والتحصيل والمشتريات والمرتجعات وصافي التدفق"
+                  subtitle="مقارنة المبيعات والتكلفة وصافي الأرباح والتحصيل والمشتريات والمرتجعات"
                   items={[
                     {
                       label: "إجمالي المبيعات (قبل الخصم)",
@@ -807,6 +807,20 @@ export function OwnerAnalyticsWorkspace({
                       value: salesReport.sales.netSales,
                       color: "#2563EB",
                     },
+                    ...(salesReport.profit
+                      ? [
+                          {
+                            label: "تكلفة البضاعة المباعة (سعر الشراء)",
+                            value: salesReport.profit.totalCostOfGoodsSold,
+                            color: "#f59e0b",
+                          },
+                          {
+                            label: "صافي الأرباح (بعد الخصم وبدون الهدايا)",
+                            value: Math.max(0, salesReport.profit.netProfit),
+                            color: "#10b981",
+                          },
+                        ]
+                      : []),
                     {
                       label: "المبالغ المحصلة فعلياً من العملاء",
                       value: salesReport.sales.collectedAmount,
@@ -854,6 +868,80 @@ export function OwnerAnalyticsWorkspace({
                   ]}
                 />
               </div>
+
+              {/* Net Profit Charts Grid (By Department & Sold Units Share) */}
+              {salesReport.profit ? (
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <HorizontalComparisonChart
+                    title="صافي الأرباح حسب الأقسام"
+                    subtitle="مقارنة صافي الربح الفعلي بين الهواتف والإكسسوارات والصيانة (بدون الهدايا)"
+                    items={[
+                      {
+                        label: "صافي ربح الهواتف (Phones)",
+                        value: Math.max(
+                          0,
+                          salesReport.profit.byType.find(
+                            (t) => t.productType === "phone",
+                          )?.netProfit ?? 0,
+                        ),
+                        color: "#2563EB",
+                      },
+                      {
+                        label: "صافي ربح الإكسسوارات (Accessories)",
+                        value: Math.max(
+                          0,
+                          salesReport.profit.byType.find(
+                            (t) => t.productType === "accessory",
+                          )?.netProfit ?? 0,
+                        ),
+                        color: "#10b981",
+                      },
+                      {
+                        label: "صافي ربح الصيانة (Maintenance)",
+                        value: Math.max(
+                          0,
+                          salesReport.profit.byType.find(
+                            (t) => t.productType === "maintenance",
+                          )?.netProfit ?? 0,
+                        ),
+                        color: "#7c3aed",
+                      },
+                    ]}
+                  />
+
+                  <SvgDonutChart
+                    title="توزيع القطع المباعة حسب القسم"
+                    subtitle="عدد القطع المباعة فعلياً (بدون الهدايا والمرتجعات) لكل قسم"
+                    unitLabel="قطعة"
+                    slices={[
+                      {
+                        label: "الهواتف",
+                        value:
+                          salesReport.profit.byType.find(
+                            (t) => t.productType === "phone",
+                          )?.soldUnits ?? 0,
+                        color: "#2563EB",
+                      },
+                      {
+                        label: "الإكسسوارات",
+                        value:
+                          salesReport.profit.byType.find(
+                            (t) => t.productType === "accessory",
+                          )?.soldUnits ?? 0,
+                        color: "#10b981",
+                      },
+                      {
+                        label: "الصيانة",
+                        value:
+                          salesReport.profit.byType.find(
+                            (t) => t.productType === "maintenance",
+                          )?.soldUnits ?? 0,
+                        color: "#7c3aed",
+                      },
+                    ]}
+                  />
+                </div>
+              ) : null}
             </div>
           ) : null}
 
