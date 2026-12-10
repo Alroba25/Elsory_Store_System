@@ -7,12 +7,18 @@ import { HeroSection } from "@/src/components/landing/hero-section";
 import { Navbar } from "@/src/components/landing/navbar";
 import { OffersSection } from "@/src/components/landing/offers-section";
 import { WhyElsorySection } from "@/src/components/landing/why-elsory-section";
+import {
+  buildPageMetadata,
+  SITE_DEFAULT_DESCRIPTION,
+  SITE_DEFAULT_TITLE,
+} from "@/src/config/site-metadata";
 
-export const metadata: Metadata = {
-  title: "ELSORY STORE | السوري ستور للموبايلات والإلكترونيات والإكسسوارات",
-  description:
-    "كل اللي بتدور عليه.. هتلاقيه في السوري ستور. عالم متكامل من الموبايلات والإلكترونيات والإكسسوارات، وموزع معتمد لمنتجات Apple.",
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: SITE_DEFAULT_TITLE,
+  description: SITE_DEFAULT_DESCRIPTION,
+  path: "/",
+  absoluteTitle: true,
+});
 
 export default function LandingPage() {
   return (
